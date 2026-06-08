@@ -21,10 +21,7 @@ $user = oci_fetch_array($stmt_user, OCI_ASSOC);
 $cart = isset($_SESSION['cart']) ? $_SESSION['cart'] : [];
 
 // --- 3. Ambil riwayat pesanan (Oracle Style) ---
-$query_order = "SELECT ID, TO_CHAR(TANGGAL, 'DD-MM-YYYY HH24:MI') AS TGL_FORMAT, TOTAL, STATUS 
-                FROM pesanan_sah 
-                WHERE user_id = :user_id_prm 
-                ORDER BY id DESC";
+$query_order = "SELECT ID, TO_CHAR(TGL_ORDER, 'DD-MM-YYYY HH24:MI') AS TGL_FORMAT, TOTAL, STATUS FROM orders_sah WHERE user_id = :user_id_prm ORDER BY id DESC";
 $stmt_order = oci_parse($koneksi, $query_order);
 oci_bind_by_name($stmt_order, ":user_id_prm", $user_id);
 oci_execute($stmt_order);
@@ -48,9 +45,17 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Poppins', sans-serif; background: #fff5f8; padding-bottom: 60px; color: #4a4a4a; }
+        
+        /* KODE BARU: Navbar Sticky agar tidak ikut scroll */
+        .navbar { 
+            background: #ff6fa5 !important; 
+            position: sticky; 
+            top: 0; 
+            z-index: 1000; 
+        }
+
         .profile-header { background: linear-gradient(135deg, #ff75a0 0%, #ff4f8b 100%); color: white; padding: 40px 30px; border-radius: 24px; box-shadow: 0 10px 25px rgba(255, 79, 139, 0.25); margin-bottom: 35px; margin-top: 30px; }
         
-        /* UPDATE STYLING AVATAR FOTO */
         .avatar-container { width: 90px; height: 90px; position: relative; }
         .avatar-circle { width: 100%; height: 100%; border: 3px solid white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 700; color: white; overflow: hidden; background: rgba(255, 255, 255, 0.2); }
         .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
@@ -74,6 +79,10 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
         .input-custom { border-radius: 12px; padding: 11px 15px; border: 1px solid #e2e8f0; font-size: 0.95rem; }
         .input-custom:focus { border-color: #ff75a0; box-shadow: 0 0 0 3px rgba(255, 117, 160, 0.15); }
         .status-badge { font-weight: 600; font-size: 0.8rem; padding: 6px 14px; border-radius: 20px; text-transform: capitalize; }
+        
+        .tr-cancelled { background-color: #f8f9fa !important; opacity: 0.6; }
+        .tr-cancelled td { color: #6c757d !important; text-decoration: line-through; }
+        .tr-cancelled .status-badge { text-decoration: none !important; }
     </style>
 </head>
 <body>
@@ -206,28 +215,41 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
                                     <th>No. Invoice</th>
                                     <th>Tanggal</th>
                                     <th>Total</th>
-                                    <th class="text-end">Status</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach($orders as $o): 
                                     $no_invoice = "BB-" . str_pad($o['ID'], 5, "0", STR_PAD_LEFT);
-                                    
                                     $status = isset($o['STATUS']) ? strtolower($o['STATUS']) : 'pending';
                                     $badge_color = "bg-warning text-dark"; 
+                                    $row_class = ""; 
                                     
-                                    if($status == 'lunas' || $status == 'sukses') {
+                                    if($status == 'paid' || $status == 'sukses' || $status == 'lunas' || $status == 'selesai') {
                                         $badge_color = "bg-success text-white";
-                                    } elseif($status == 'batal') {
-                                        $badge_color = "bg-danger text-white";
+                                    } elseif($status == 'batal' || $status == 'cancel' || $status == 'ditolak') {
+                                        $badge_color = "bg-secondary text-white";
+                                        $row_class = "tr-cancelled"; 
                                     }
                                 ?>
-                                <tr>
-                                    <td class="fw-bold text-dark"><?= $no_invoice ?></td>
-                                    <td class="text-secondary small"><?= $o['TGL_FORMAT'] ?></td>
-                                    <td class="fw-bold text-danger">Rp <?= number_format($o['TOTAL'],0,',','.') ?></td>
-                                    <td class="text-end">
+                                <tr class="<?= $row_class ?>">
+                                    <td class="fw-bold"><?= $no_invoice ?></td>
+                                    <td class="small"><?= $o['TGL_FORMAT'] ?></td>
+                                    <td class="fw-bold <?= $status != 'cancel' && $status != 'batal' ? 'text-danger' : '' ?>">Rp <?= number_format($o['TOTAL'],0,',','.') ?></td>
+                                    <td>
                                         <span class="badge status-badge <?= $badge_color ?>"><?= htmlspecialchars($o['STATUS'] ?? 'Pending') ?></span>
+                                    </td>
+                                    <td class="text-end">
+                                        <?php if($status == 'paid' || $status == 'sukses' || $status == 'lunas' || $status == 'selesai'): ?>
+                                            <a href="download_struk.php?id=<?= $o['ID'] ?>" class="btn btn-sm btn-success rounded-pill px-3 py-1" target="_blank" style="font-size: 0.8rem; font-weight: 500;">
+                                                <i class="bi bi-file-earmark-arrow-down-fill"></i> Struk
+                                            </a>
+                                        <?php else: ?>
+                                            <button class="btn btn-sm btn-light text-muted rounded-pill px-3 py-1" disabled style="font-size: 0.8rem; cursor: not-allowed;">
+                                                <i class="bi bi-lock-fill"></i> Proses
+                                            </button>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>

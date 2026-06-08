@@ -16,7 +16,7 @@ $stmt = oci_parse($koneksi, $query);
 oci_bind_by_name($stmt, ":id", $id);
 oci_execute($stmt);
 
-// Ambal data baris tunggal (Keys otomatis HURUF KAPITAL di Oracle)
+// Ambil data baris tunggal (Keys otomatis HURUF KAPITAL di Oracle)
 $p = oci_fetch_array($stmt, OCI_ASSOC);
 
 if(!$p){
@@ -39,18 +39,21 @@ if(isset($_POST['submit'])){
     $harga = intval($_POST['harga']);
     $deskripsi = htmlspecialchars($_POST['deskripsi']);
     $gambar = $_FILES['gambar']['name'];
+    
+    // Kode Baru: Menangkap status checkbox
+    $is_best_seller = isset($_POST['is_best_seller']) ? 1 : 0;
 
     if($gambar){
         $tmp = $_FILES['gambar']['tmp_name'];
         move_uploaded_file($tmp, "../assets/img/".$gambar);
         
-        // Query Update dengan Gambar
-        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi, gambar = :gambar WHERE id = :id";
+        // Kode Baru: Menambahkan is_best_seller ke query update
+        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi, gambar = :gambar, is_best_seller = :best WHERE id = :id";
         $stmt_update = oci_parse($koneksi, $query_update);
         oci_bind_by_name($stmt_update, ":gambar", $gambar);
     } else {
-        // Query Update tanpa mengubah gambar lama
-        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi WHERE id = :id";
+        // Kode Baru: Menambahkan is_best_seller ke query update
+        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi, is_best_seller = :best WHERE id = :id";
         $stmt_update = oci_parse($koneksi, $query_update);
     }
 
@@ -58,6 +61,10 @@ if(isset($_POST['submit'])){
     oci_bind_by_name($stmt_update, ":nama", $nama);
     oci_bind_by_name($stmt_update, ":harga", $harga);
     oci_bind_by_name($stmt_update, ":deskripsi", $deskripsi);
+    
+    // Kode Baru: Bind variabel best seller
+    oci_bind_by_name($stmt_update, ":best", $is_best_seller);
+    
     oci_bind_by_name($stmt_update, ":id", $id);
     
     $execute = oci_execute($stmt_update);
@@ -118,6 +125,11 @@ if(isset($_POST['submit'])){
                 <input type="file" name="gambar" class="form-control" accept="image/*">
                 <div class="form-text text-muted mb-2">Kosongkan jika tidak ingin mengubah gambar.</div>
                 <img src="../assets/img/<?= htmlspecialchars($p['GAMBAR']) ?>" height="100" class="rounded shadow-sm" onerror="this.src='https://via.placeholder.com/100?text=No+Image'">
+            </div>
+
+            <div class="mb-3 form-check">
+                <input class="form-check-input" type="checkbox" name="is_best_seller" value="1" id="bestSellerCheck" <?= (isset($p['IS_BEST_SELLER']) && $p['IS_BEST_SELLER'] == 1) ? 'checked' : '' ?>>
+                <label class="form-check-label" for="bestSellerCheck">Jadikan Produk Ini Best Seller</label>
             </div>
             
             <div class="d-flex gap-2 mt-4">

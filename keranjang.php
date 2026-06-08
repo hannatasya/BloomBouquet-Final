@@ -74,6 +74,11 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
             background-color: #fff5f8;
             color: #4a4a4a;
         }
+        /* Kode baru untuk menonaktifkan sticky navbar */
+        .navbar {
+            position: static !important;
+        }
+        
         .main-title {
             color: #ff4f8b;
             font-weight: 700;

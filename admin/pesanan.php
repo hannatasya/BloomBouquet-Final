@@ -11,15 +11,47 @@ if (!isset($_SESSION['admin'])) {
 // Panggil file koneksi Oracle
 include '../koneksi.php';
 
-// Tulis query SQL Oracle untuk mengambil data pesanan beserta nama user yang memesan
-// Kita gabungkan tabel orders_sah dengan users_sah menggunakan JOIN
-$query = "SELECT o.id, o.nama_penerima, o.telepon, o.metode_bayar, o.total, o.tgl_order, u.nama AS nama_user 
+// --- LOGIKA UPDATE STATUS OLEH ADMIN ---
+if (isset($_POST['update_status_submit'])) {
+    $order_id = intval($_POST['order_id']);
+    $status_baru = $_POST['status_pesanan']; // Pending, Paid, Selesai, Cancel
+
+    // Memperbarui kolom STATUS yang baru kita tambahkan di tabel orders_sah
+    $q_update = "UPDATE orders_sah SET status = :status WHERE id = :id";
+    $st_update = oci_parse($koneksi, $q_update);
+    oci_bind_by_name($st_update, ":status", $status_baru);
+    oci_bind_by_name($st_update, ":id", $order_id);
+    
+    if(oci_execute($st_update)) {
+        // Melakukan commit agar update tersimpan permanen di Oracle
+        $st_commit = oci_parse($koneksi, "COMMIT");
+        oci_execute($st_commit);
+        oci_free_statement($st_commit);
+    }
+    oci_free_statement($st_update);
+    
+    header("Location: pesanan.php?msg=success");
+    exit;
+}
+// --- AKHIR LOGIKA UPDATE STATUS ---
+
+// QUERY FIX: Menyelaraskan fetch data berdasarkan ID asli kepemilikan orders_sah
+$query = "SELECT o.id, o.nama_penerima, o.telepon, o.metode_bayar, o.total, o.status, u.nama AS nama_user 
           FROM orders_sah o 
           LEFT JOIN users_sah u ON o.user_id = u.id 
           ORDER BY o.id DESC";
 
 $stmt = oci_parse($koneksi, $query);
-oci_execute($stmt);
+
+if (!oci_execute($stmt)) {
+    $e = oci_error($stmt);
+    echo "<div class='alert alert-danger m-3'>";
+    echo "<h5>⚠️ Terjadi Kesalahan Struktur Database Oracle</h5>";
+    echo "<p>Pesan Error: <strong>" . htmlspecialchars($e['message']) . "</strong></p>";
+    echo "<p><em>Solusi: Pastikan kolom ID, STATUS, dan TOTAL tersedia pada tabel ORDERS_SAH di skema APEX kamu.</em></p>";
+    echo "</div>";
+    exit;
+}
 ?>
 
 <!DOCTYPE html>
@@ -40,7 +72,6 @@ oci_execute($stmt);
             display: flex;
         }
 
-        /* Sidebar Styling (Konsisten dengan index.php & dashboard.php) */
         .sidebar {
             width: 260px;
             height: 100vh;
@@ -120,7 +151,6 @@ oci_execute($stmt);
             color: #dc3545;
         }
 
-        /* Main Content Styling */
         .main-content {
             margin-left: 260px;
             padding: 40px;
@@ -141,7 +171,6 @@ oci_execute($stmt);
             color: #38322e;
         }
 
-        /* Table Styling Modern */
         .table-responsive {
             border-radius: 15px;
             overflow: hidden;
@@ -170,7 +199,6 @@ oci_execute($stmt);
             border-bottom: 1px solid #f3ece7;
         }
 
-        /* Badge Status & Pembayaran */
         .badge-pay {
             background-color: #e6f4ff;
             color: #007bff;
@@ -194,6 +222,26 @@ oci_execute($stmt);
         .btn-detail:hover {
             background-color: #ff6fa5;
             color: white;
+        }
+
+        .select-status {
+            border-radius: 8px;
+            padding: 4px 8px;
+            border: 1px solid #bd6a42;
+            font-size: 0.85rem;
+            background-color: #fff;
+        }
+        .btn-save-status {
+            background-color: #2b2521;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .btn-save-status:hover {
+            background-color: #ff6fa5;
         }
     </style>
 </head>
@@ -224,6 +272,10 @@ oci_execute($stmt);
                 <p class="text-muted m-0 small mt-1">Pantau dan kelola seluruh transaksi pembelian buket bunga pelanggan.</p>
             </div>
 
+            <?php if(isset($_GET['msg']) && $_GET['msg'] == 'success'): ?>
+                <div class="alert alert-success mt-3 rounded-3 py-2 small">Status transaksi berhasil diperbarui!</div>
+            <?php endif; ?>
+
             <div class="table-responsive">
                 <table class="table table-hover">
                     <thead>
@@ -233,6 +285,7 @@ oci_execute($stmt);
                             <th>Penerima / Kontak</th>
                             <th>Metode Bayar</th>
                             <th>Total Pembayaran</th>
+                            <th>Status Pesanan</th>
                             <th class="text-center">Aksi</th>
                         </tr>
                     </thead>
@@ -240,14 +293,13 @@ oci_execute($stmt);
                     <?php 
                     $ada_pesanan = false;
                     
-                    // Looping data pesanan dari Oracle
-                    // Semua field hasil oci_fetch_array dikembalikan dalam HURUF KAPITAL
                     while ($row = oci_fetch_array($stmt, OCI_ASSOC + OCI_RETURN_NULLS)) { 
                         $ada_pesanan = true;
+                        $status_sekarang = $row['STATUS'] ?? 'Pending';
                     ?>
                         <tr>
                             <td class="fw-bold text-secondary">#<?= $row['ID'] ?></td>
-                            <td class="fw-semibold"><?= htmlspecialchars($row['NAMA_USER'] ?? 'Guest (Tanpa Akun)') ?></td>
+                            <td class="fw-semibold"><?= htmlspecialchars($row['NAMA_USER'] ?? 'Guest') ?></td>
                             <td>
                                 <div class="fw-medium"><?= htmlspecialchars($row['NAMA_PENERIMA']) ?></div>
                                 <div class="small text-muted"><?= htmlspecialchars($row['TELEPON']) ?></div>
@@ -256,6 +308,22 @@ oci_execute($stmt);
                                 <span class="badge-pay"><?= htmlspecialchars($row['METODE_BAYAR']) ?></span>
                             </td>
                             <td class="fw-bold text-danger">Rp <?= number_format($row['TOTAL'], 0, ',', '.') ?></td>
+                            
+                            <td>
+                                <form method="POST" action="" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="order_id" value="<?= $row['ID'] ?>">
+                                    <select name="status_pesanan" class="select-status">
+                                        <option value="Pending" <?= $status_sekarang == 'Pending' ? 'selected' : '' ?>>Pending</option>
+                                        <option value="Paid" <?= $status_sekarang == 'Paid' ? 'selected' : '' ?>>Paid</option>
+                                        <option value="Selesai" <?= $status_sekarang == 'Selesai' ? 'selected' : '' ?>>Selesai</option>
+                                        <option value="Cancel" <?= $status_sekarang == 'Cancel' ? 'selected' : '' ?>>Cancel</option>
+                                    </select>
+                                    <button type="submit" name="update_status_submit" class="btn-save-status">
+                                        <i class="fa-solid fa-floppy-disk"></i>
+                                    </button>
+                                </form>
+                            </td>
+
                             <td class="text-center">
                                 <a href="detail_pesanan.php?id=<?= $row['ID'] ?>" class="btn btn-detail btn-sm">
                                     <i class="fa-solid fa-eye me-1"></i>Detail
@@ -265,15 +333,13 @@ oci_execute($stmt);
                     <?php 
                     } 
 
-                    // Tampilkan info jika tabel orders_sah di Oracle masih kosong
                     if (!$ada_pesanan) {
-                        echo "<tr><td colspan='6' class='text-center py-5 text-muted'>
+                        echo "<tr><td colspan='7' class='text-center py-5 text-muted'>
                                 <i class='fa-solid fa-receipt d-block fs-2 mb-3 text-secondary'></i>
                                 Belum ada riwayat pesanan dari pelanggan di database Oracle-mu.
                               </td></tr>";
                     }
 
-                    // Bebaskan statement
                     oci_free_statement($stmt);
                     ?>
                     </tbody>

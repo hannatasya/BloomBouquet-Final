@@ -64,7 +64,7 @@ $link_wa = "https://wa.me/" . $nomor_wa_toko . "?text=" . urlencode($pesan_wa);
         </div>
 
         <div class="barcode-box">
-            <img src="assets/img/qris_ku.jpeg" class="barcode-img" alt="QRIS Bloom Bouquet">
+            <img src="assets/img/qris_ku2.jpeg" class="barcode-img" alt="QRIS Bloom Bouquet">
             <div class="mt-2 fw-bold text-secondary text-center" style="font-size: 0.8rem; letter-spacing: 2px;">BARCODE QRIS</div>
         </div>
 

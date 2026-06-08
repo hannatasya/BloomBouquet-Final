@@ -55,7 +55,7 @@ if (isset($_SESSION['user_id'])) {
 <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background:#ff6fa5;">
     <div class="container">
 
-        <a class="navbar-brand fw-bold" href="index.php">🌸 Bloom Bouquet</a>
+        <a class="navbar-brand fw-bold" href="index.php">꩜ Bloom Bouquet</a>
 
         <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#menu">
             <span class="navbar-toggler-icon"></span>
@@ -100,7 +100,7 @@ if (isset($_SESSION['user_id'])) {
                     </li>
                 <?php else: ?>
                     <li class="nav-item">
-                        <a class="nav-link" href="login.php">Login</a>
+                        <a class="nav-link" href="login.php">Login/Register</a>
                     </li>
                 <?php endif; ?>
 

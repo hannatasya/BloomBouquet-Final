@@ -8,6 +8,26 @@ if(!isset($_SESSION['admin'])) {
     exit;
 }
 
+// --- LOGIKA HAPUS USER ---
+if (isset($_GET['hapus'])) {
+    $id_hapus = $_GET['hapus'];
+    
+    // Validasi ID agar tidak error
+    if (is_numeric($id_hapus)) {
+        $query_del = "DELETE FROM users_sah WHERE id = :id";
+        $stmt_del = oci_parse($koneksi, $query_del);
+        oci_bind_by_name($stmt_del, ":id", $id_hapus);
+        
+        if (oci_execute($stmt_del)) {
+            oci_commit($koneksi);
+            echo "<script>alert('Akun berhasil dihapus!'); window.location='users.php';</script>";
+        } else {
+            echo "<script>alert('Gagal menghapus akun.'); window.location='users.php';</script>";
+        }
+        oci_free_statement($stmt_del);
+    }
+}
+
 // FIX QUERY: Menggunakan NAMA sesuai struktur tabel users_sah di Oracle kamu
 $query = "SELECT id, nama, email FROM users_sah ORDER BY id DESC";
 $stmt = oci_parse($koneksi, $query);
@@ -209,6 +229,7 @@ oci_execute($stmt);
                             <th style="width: 50px;"></th>
                             <th>Nama Pelanggan</th>
                             <th>Alamat Email</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -227,12 +248,19 @@ oci_execute($stmt);
                             </td>
                             <td class="fw-semibold"><?= htmlspecialchars($nama_user) ?></td>
                             <td class="text-secondary"><?= htmlspecialchars($row['EMAIL'] ?? '') ?></td>
+                            <td>
+                                <a href="users.php?hapus=<?= $row['ID'] ?>" 
+                                   class="btn btn-outline-danger btn-sm" 
+                                   onclick="return confirm('Yakin ingin menghapus akun ini?');">
+                                   <i class="fa-solid fa-trash"></i> Hapus
+                                </a>
+                            </td>
                         </tr>
                     <?php 
                     } 
 
                     if (!$ada_user) {
-                        echo "<tr><td colspan='4' class='text-center py-5 text-muted'>
+                        echo "<tr><td colspan='5' class='text-center py-5 text-muted'>
                                 <i class='fa-solid fa-users-slash d-block fs-2 mb-3 text-secondary'></i>
                                 Belum ada pelanggan yang melakukan registrasi akun.
                               </td></tr>";
