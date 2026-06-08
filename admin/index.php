@@ -6,11 +6,11 @@ ini_set('session.use_strict_mode', 1);
 
 session_start();
 
-// 2. PROTEKSI ANTI-CACHE AGRESIF: Memaksa browser mengecek ulang status login (tidak pakai memori cache)
+// 2. PROTEKSI ANTI-CACHE AGRESIF
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
-header("Expires: Mon, 26 Jul 1997 05:00:00 GMT"); // Tanggal lampau agar cache langsung kedaluwarsa
+header("Expires: Mon, 26 Jul 1997 05:00:00 GMT");
 
 // 3. Periksa session 'admin'
 if(!isset($_SESSION['admin'])){
@@ -18,27 +18,18 @@ if(!isset($_SESSION['admin'])){
     exit;
 }
 
-// 4. Panggil file koneksi Oracle
+// 4. Panggil file koneksi MySQL
 include '../koneksi.php';
 
-// --- PROSES HITUNG TOTAL DATA MENGGUNAKAN ORACLE (Tabel Berakhiran _sah) ---
-$q_produk = oci_parse($koneksi, "SELECT COUNT(*) AS TOTAL FROM produk_sah");
-oci_execute($q_produk);
-$row_produk = oci_fetch_array($q_produk, OCI_ASSOC);
-$total_produk = $row_produk['TOTAL'];
-oci_free_statement($q_produk);
+// --- PROSES HITUNG TOTAL DATA MENGGUNAKAN MYSQL ---
+$row_produk = $koneksi->query("SELECT COUNT(*) AS total FROM produk_sah")->fetch_assoc();
+$total_produk = $row_produk['total'];
 
-$q_pesanan = oci_parse($koneksi, "SELECT COUNT(*) AS TOTAL FROM pesanan_sah");
-oci_execute($q_pesanan);
-$row_pesanan = oci_fetch_array($q_pesanan, OCI_ASSOC);
-$total_pesanan = $row_pesanan['TOTAL'];
-oci_free_statement($q_pesanan);
+$row_pesanan = $koneksi->query("SELECT COUNT(*) AS total FROM pesanan_sah")->fetch_assoc();
+$total_pesanan = $row_pesanan['total'];
 
-$q_user = oci_parse($koneksi, "SELECT COUNT(*) AS TOTAL FROM users_sah");
-oci_execute($q_user);
-$row_user = oci_fetch_array($q_user, OCI_ASSOC);
-$total_user = $row_user['TOTAL'];
-oci_free_statement($q_user);
+$row_user = $koneksi->query("SELECT COUNT(*) AS total FROM users_sah")->fetch_assoc();
+$total_user = $row_user['total'];
 ?>
 
 <!DOCTYPE html>

@@ -9,13 +9,12 @@ include 'koneksi.php';
 // Menangkap nama kategori dari URL (contoh: graduation, luxury, romantic)
 $kat = isset($_GET['nama']) ? $_GET['nama'] : '';
 
-// PERBAIKAN: Mengubah nama tabel produk menjadi produk_sah sesuai database
-$query = "SELECT * FROM produk_sah WHERE UPPER(kategori) = UPPER(:kategori)";
-$data = oci_parse($koneksi, $query);
-
-// Bind parameter untuk keamanan mencegah SQL Injection
-oci_bind_by_name($data, ":kategori", $kat);
-oci_execute($data);
+// Query MySQL dengan UPPER untuk case-insensitive
+$query = "SELECT * FROM produk_sah WHERE UPPER(kategori) = UPPER(?)";
+$data_stmt = $koneksi->prepare($query);
+$data_stmt->bind_param("s", $kat);
+$data_stmt->execute();
+$data = $data_stmt->get_result();
 ?>
 
 <!DOCTYPE html>
@@ -75,27 +74,27 @@ oci_execute($data);
     <div class="row g-4">
     <?php 
     $ada_data = false;
-    while($p = oci_fetch_array($data, OCI_ASSOC)){ 
+    while($p = $data->fetch_assoc()){ 
         $ada_data = true;
-        $teks_deskripsi = isset($p['DESKRIPSI']) ? (is_object($p['DESKRIPSI']) ? $p['DESKRIPSI']->load() : $p['DESKRIPSI']) : 'Tidak ada deskripsi.';
+        $teks_deskripsi = isset($p['deskripsi']) ? $p['deskripsi'] : 'Tidak ada deskripsi.';
     ?>
         <div class="col-md-3">
             <div class="card product-card h-100">
-                <a href="detail_produk.php?id=<?= $p['ID'] ?>">
-                    <img src="assets/img/<?= $p['GAMBAR'] ?>" class="card-img-top" onerror="this.src='https://via.placeholder.com/300x230'">
+                <a href="detail_produk.php?id=<?= $p['id'] ?>">
+                    <img src="assets/img/<?= $p['gambar'] ?>" class="card-img-top" onerror="this.src='https://via.placeholder.com/300x230'">
                 </a>
                 <div class="card-body text-center d-flex flex-column justify-content-between">
                     <div>
-                        <h5 class="product-title"><?= htmlspecialchars($p['NAMA']) ?></h5>
+                        <h5 class="product-title"><?= htmlspecialchars($p['nama']) ?></h5>
                         <p class="text-muted small mb-2"><?= htmlspecialchars(substr($teks_deskripsi, 0, 50)) ?>...</p>
-                        <p class="price">Rp <?= number_format($p['HARGA'],0,',','.') ?></p>
+                        <p class="price">Rp <?= number_format($p['harga'],0,',','.') ?></p>
                     </div>
 
                     <form method="POST" action="tambah_keranjang.php">
-                        <input type="hidden" name="product_id" value="<?= $p['ID'] ?>">
-                        <input type="hidden" name="nama_produk" value="<?= $p['NAMA'] ?>">
-                        <input type="hidden" name="harga" value="<?= $p['HARGA'] ?>">
-                        <input type="hidden" name="gambar_produk" value="<?= $p['GAMBAR'] ?>">
+                        <input type="hidden" name="product_id" value="<?= $p['id'] ?>">
+                        <input type="hidden" name="nama_produk" value="<?= $p['nama'] ?>">
+                        <input type="hidden" name="harga" value="<?= $p['harga'] ?>">
+                        <input type="hidden" name="gambar_produk" value="<?= $p['gambar'] ?>">
 
                         <div class="qty-controller">
                             <button type="button" class="btn-qty" onclick="changeQty(this, -1)">-</button>
@@ -116,7 +115,7 @@ oci_execute($data);
     if(!$ada_data){
         echo "<div class='col-12 text-center py-5'><p class='text-muted'>Belum ada produk untuk kategori ini.</p></div>";
     }
-    oci_free_statement($data);
+    $data_stmt->close();
     ?>
     </div>
 </section>

@@ -1,16 +1,17 @@
 <?php
-// Ambil status terbaru dari database Oracle untuk halaman COD
+// Ambil status terbaru dari database MySQL untuk halaman COD
+include '../koneksi.php';
 $invoice_id = isset($_GET['invoice']) ? intval($_GET['invoice']) : 0;
 
 if ($invoice_id > 0) {
-    $query_status = "SELECT status FROM orders_sah WHERE id = :id";
-    $stmt_status = oci_parse($koneksi, $query_status);
-    oci_bind_by_name($stmt_status, ":id", $invoice_id);
-    oci_execute($stmt_status);
-    $order_data = oci_fetch_array($stmt_status, OCI_ASSOC);
-    oci_free_statement($stmt_status);
+    $query_status = "SELECT status FROM orders_sah WHERE id = ?";
+    $stmt_status = $koneksi->prepare($query_status);
+    $stmt_status->bind_param("i", $invoice_id);
+    $stmt_status->execute();
+    $order_data = $stmt_status->get_result()->fetch_assoc();
+    $stmt_status->close();
 
-    $status_sekarang = strtoupper($order_data['STATUS'] ?? 'PENDING');
+    $status_sekarang = strtoupper($order_data['status'] ?? 'PENDING');
 } else {
     $status_sekarang = 'PENDING';
 }

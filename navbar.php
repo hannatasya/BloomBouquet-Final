@@ -6,16 +6,17 @@ include 'koneksi.php';
 $foto_profile = '';
 if (isset($_SESSION['user_id'])) {
     $user_id = $_SESSION['user_id'];
-    $query_nav = "SELECT foto FROM users_sah WHERE id = :v_uid";
-    $stmt_nav = oci_parse($koneksi, $query_nav);
-    oci_bind_by_name($stmt_nav, ":v_uid", $user_id);
-    oci_execute($stmt_nav);
-    $row_nav = oci_fetch_array($stmt_nav, OCI_ASSOC);
+    $query_nav = "SELECT foto FROM users_sah WHERE id = ?";
+    $stmt_nav = $koneksi->prepare($query_nav);
+    $stmt_nav->bind_param("i", $user_id);
+    $stmt_nav->execute();
+    $result_nav = $stmt_nav->get_result();
+    $row_nav = $result_nav->fetch_assoc();
     
-    if ($row_nav && !empty($row_nav['FOTO'])) {
-        $foto_profile = $row_nav['FOTO'];
+    if ($row_nav && !empty($row_nav['foto'])) {
+        $foto_profile = $row_nav['foto'];
     }
-    oci_free_statement($stmt_nav);
+    $stmt_nav->close();
 }
 ?>
 

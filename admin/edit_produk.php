@@ -2,7 +2,7 @@
 session_start();
 include '../koneksi.php';
 
-// Pastikan session admin ada (sesuaikan dengan nama session login adminmu)
+// Pastikan session admin ada
 if(!isset($_SESSION['admin'])){
     header("Location: login.php");
     exit;
@@ -10,72 +10,55 @@ if(!isset($_SESSION['admin'])){
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
-// --- PROSES AMBIL DATA PRODUK (ORACLE) ---
-$query = "SELECT * FROM produk_sah WHERE id = :id";
-$stmt = oci_parse($koneksi, $query);
-oci_bind_by_name($stmt, ":id", $id);
-oci_execute($stmt);
-
-// Ambil data baris tunggal (Keys otomatis HURUF KAPITAL di Oracle)
-$p = oci_fetch_array($stmt, OCI_ASSOC);
+// --- PROSES AMBIL DATA PRODUK (MySQL) ---
+$query = "SELECT * FROM produk_sah WHERE id = ?";
+$stmt = $koneksi->prepare($query);
+$stmt->bind_param("i", $id);
+$stmt->execute();
+$p = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
 if(!$p){
     echo "<div class='container mt-5'>
-            <div class='alert alert-danger'>Produk tidak ditemukan di database Oracle.</div>
+            <div class='alert alert-danger'>Produk tidak ditemukan di database MySQL.</div>
             <a href='produk.php' class='btn btn-primary'>Kembali</a>
           </div>";
     exit;
 }
 
-// Membaca tipe data CLOB milik DESKRIPSI agar jadi string teks biasa
-$teks_deskripsi = '';
-if (isset($p['DESKRIPSI'])) {
-    $teks_deskripsi = is_object($p['DESKRIPSI']) ? $p['DESKRIPSI']->load() : $p['DESKRIPSI'];
-}
+// Di MySQL, kolom deskripsi langsung berupa string biasa (tidak perlu load() seperti CLOB Oracle)
+$teks_deskripsi = $p['deskripsi'] ?? '';
 
-// --- PROSES SIMPAN EDIT PRODUK (ORACLE) ---
+// --- PROSES SIMPAN EDIT PRODUK (MySQL) ---
 if(isset($_POST['submit'])){
     $nama = htmlspecialchars($_POST['nama']);
     $harga = intval($_POST['harga']);
     $deskripsi = htmlspecialchars($_POST['deskripsi']);
     $gambar = $_FILES['gambar']['name'];
     
-    // Kode Baru: Menangkap status checkbox
+    // Menangkap status checkbox
     $is_best_seller = isset($_POST['is_best_seller']) ? 1 : 0;
 
     if($gambar){
         $tmp = $_FILES['gambar']['tmp_name'];
         move_uploaded_file($tmp, "../assets/img/".$gambar);
         
-        // Kode Baru: Menambahkan is_best_seller ke query update
-        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi, gambar = :gambar, is_best_seller = :best WHERE id = :id";
-        $stmt_update = oci_parse($koneksi, $query_update);
-        oci_bind_by_name($stmt_update, ":gambar", $gambar);
+        $query_update = "UPDATE produk_sah SET nama = ?, harga = ?, deskripsi = ?, gambar = ?, is_best_seller = ? WHERE id = ?";
+        $stmt_update = $koneksi->prepare($query_update);
+        $stmt_update->bind_param("sdsiii", $nama, $harga, $deskripsi, $gambar, $is_best_seller, $id);
     } else {
-        // Kode Baru: Menambahkan is_best_seller ke query update
-        $query_update = "UPDATE produk_sah SET nama = :nama, harga = :harga, deskripsi = :deskripsi, is_best_seller = :best WHERE id = :id";
-        $stmt_update = oci_parse($koneksi, $query_update);
+        $query_update = "UPDATE produk_sah SET nama = ?, harga = ?, deskripsi = ?, is_best_seller = ? WHERE id = ?";
+        $stmt_update = $koneksi->prepare($query_update);
+        $stmt_update->bind_param("sdsii", $nama, $harga, $deskripsi, $is_best_seller, $id);
     }
 
-    // Bind data parameter Oracle
-    oci_bind_by_name($stmt_update, ":nama", $nama);
-    oci_bind_by_name($stmt_update, ":harga", $harga);
-    oci_bind_by_name($stmt_update, ":deskripsi", $deskripsi);
-    
-    // Kode Baru: Bind variabel best seller
-    oci_bind_by_name($stmt_update, ":best", $is_best_seller);
-    
-    oci_bind_by_name($stmt_update, ":id", $id);
-    
-    $execute = oci_execute($stmt_update);
-
-    if($execute){
+    if($stmt_update->execute()){
         header("Location: produk.php");
         exit;
     } else {
-        $e = oci_error($stmt_update);
-        echo "Gagal mengupdate data: " . $e['message'];
+        echo "Gagal mengupdate data: " . $koneksi->error;
     }
+    $stmt_update->close();
 }
 ?>
 
@@ -107,12 +90,12 @@ if(isset($_POST['submit'])){
         <form method="POST" enctype="multipart/form-data">
             <div class="mb-3">
                 <label class="form-label fw-medium">Nama Produk</label>
-                <input type="text" name="nama" class="form-control" value="<?= htmlspecialchars($p['NAMA']) ?>" required>
+                <input type="text" name="nama" class="form-control" value="<?= htmlspecialchars($p['nama']) ?>" required>
             </div>
             
             <div class="mb-3">
                 <label class="form-label fw-medium">Harga (Rp)</label>
-                <input type="number" name="harga" class="form-control" value="<?= $p['HARGA'] ?>" required>
+                <input type="number" name="harga" class="form-control" value="<?= $p['harga'] ?>" required>
             </div>
             
             <div class="mb-3">
@@ -124,11 +107,11 @@ if(isset($_POST['submit'])){
                 <label class="form-label fw-medium">Gambar Produk</label>
                 <input type="file" name="gambar" class="form-control" accept="image/*">
                 <div class="form-text text-muted mb-2">Kosongkan jika tidak ingin mengubah gambar.</div>
-                <img src="../assets/img/<?= htmlspecialchars($p['GAMBAR']) ?>" height="100" class="rounded shadow-sm" onerror="this.src='https://via.placeholder.com/100?text=No+Image'">
+                <img src="../assets/img/<?= htmlspecialchars($p['gambar']) ?>" height="100" class="rounded shadow-sm" onerror="this.src='https://via.placeholder.com/100?text=No+Image'">
             </div>
 
             <div class="mb-3 form-check">
-                <input class="form-check-input" type="checkbox" name="is_best_seller" value="1" id="bestSellerCheck" <?= (isset($p['IS_BEST_SELLER']) && $p['IS_BEST_SELLER'] == 1) ? 'checked' : '' ?>>
+                <input class="form-check-input" type="checkbox" name="is_best_seller" value="1" id="bestSellerCheck" <?= (isset($p['is_best_seller']) && $p['is_best_seller'] == 1) ? 'checked' : '' ?>>
                 <label class="form-check-label" for="bestSellerCheck">Jadikan Produk Ini Best Seller</label>
             </div>
             
@@ -140,6 +123,5 @@ if(isset($_POST['submit'])){
     </div>
 </div>
 
-<?php oci_free_statement($stmt); ?>
 </body>
 </html>

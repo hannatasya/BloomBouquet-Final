@@ -8,30 +8,27 @@ if(!isset($_SESSION['admin'])) {
     exit;
 }
 
-// --- LOGIKA HAPUS USER ---
+// --- LOGIKA HAPUS USER (MySQL) ---
 if (isset($_GET['hapus'])) {
     $id_hapus = $_GET['hapus'];
     
-    // Validasi ID agar tidak error
     if (is_numeric($id_hapus)) {
-        $query_del = "DELETE FROM users_sah WHERE id = :id";
-        $stmt_del = oci_parse($koneksi, $query_del);
-        oci_bind_by_name($stmt_del, ":id", $id_hapus);
+        $query_del = "DELETE FROM users_sah WHERE id = ?";
+        $stmt_del = $koneksi->prepare($query_del);
+        $stmt_del->bind_param("i", $id_hapus);
         
-        if (oci_execute($stmt_del)) {
-            oci_commit($koneksi);
+        if ($stmt_del->execute()) {
             echo "<script>alert('Akun berhasil dihapus!'); window.location='users.php';</script>";
         } else {
             echo "<script>alert('Gagal menghapus akun.'); window.location='users.php';</script>";
         }
-        oci_free_statement($stmt_del);
+        $stmt_del->close();
     }
 }
 
-// FIX QUERY: Menggunakan NAMA sesuai struktur tabel users_sah di Oracle kamu
+// Query ambil daftar user dari MySQL
 $query = "SELECT id, nama, email FROM users_sah ORDER BY id DESC";
-$stmt = oci_parse($koneksi, $query);
-oci_execute($stmt);
+$result = $koneksi->query($query);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -235,21 +232,21 @@ oci_execute($stmt);
                     <tbody>
                     <?php 
                     $ada_user = false;
-                    while ($row = oci_fetch_array($stmt, OCI_ASSOC + OCI_RETURN_NULLS)) { 
+                    while ($row = $result->fetch_assoc()) { 
                         $ada_user = true;
-                        // Menggunakan key 'NAMA' sesuai dengan database Oracle
-                        $nama_user = !empty($row['NAMA']) ? $row['NAMA'] : 'Tanpa Nama';
+                        // Di MySQL, key array sesuai nama kolom (lowercase)
+                        $nama_user = !empty($row['nama']) ? $row['nama'] : 'Tanpa Nama';
                         $initial = strtoupper(substr($nama_user, 0, 1));
                     ?>
                         <tr>
-                            <td class="text-muted fw-bold">#<?= $row['ID'] ?></td>
+                            <td class="text-muted fw-bold">#<?= $row['id'] ?></td>
                             <td>
                                 <div class="avatar-sub"><?= $initial ?></div>
                             </td>
                             <td class="fw-semibold"><?= htmlspecialchars($nama_user) ?></td>
-                            <td class="text-secondary"><?= htmlspecialchars($row['EMAIL'] ?? '') ?></td>
+                            <td class="text-secondary"><?= htmlspecialchars($row['email'] ?? '') ?></td>
                             <td>
-                                <a href="users.php?hapus=<?= $row['ID'] ?>" 
+                                <a href="users.php?hapus=<?= $row['id'] ?>" 
                                    class="btn btn-outline-danger btn-sm" 
                                    onclick="return confirm('Yakin ingin menghapus akun ini?');">
                                    <i class="fa-solid fa-trash"></i> Hapus
@@ -265,7 +262,6 @@ oci_execute($stmt);
                                 Belum ada pelanggan yang melakukan registrasi akun.
                               </td></tr>";
                     }
-                    oci_free_statement($stmt);
                     ?>
                     </tbody>
                 </table>

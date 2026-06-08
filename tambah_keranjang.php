@@ -1,19 +1,18 @@
 <?php
 session_start();
-include 'koneksi.php'; 
+include 'koneksi.php';
 
+// Mengambil data produk dari database MySQL
 if (isset($_POST['add_to_cart'])) {
     $product_id = intval($_POST['product_id']);
     $qty = intval($_POST['qty'] ?? 1);
 
-    // Mengambil data produk dari Oracle
-    $query = "SELECT id, nama, harga, gambar FROM produk_sah WHERE id = :id";
-    $stmt = oci_parse($koneksi, $query);
-    oci_bind_by_name($stmt, ":id", $product_id);
-    oci_execute($stmt);
-    
-    $product = oci_fetch_array($stmt, OCI_ASSOC);
-    oci_free_statement($stmt);
+    $query = "SELECT id, nama, harga, gambar FROM produk_sah WHERE id = ?";
+    $stmt = $koneksi->prepare($query);
+    $stmt->bind_param("i", $product_id);
+    $stmt->execute();
+    $product = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
 
     if ($product) {
         if (!isset($_SESSION['cart'])) {
@@ -24,14 +23,14 @@ if (isset($_POST['add_to_cart'])) {
             $_SESSION['cart'][$product_id]['qty'] += $qty;
         } else {
             $_SESSION['cart'][$product_id] = [
-                'nama' => $product['NAMA'],
-                'harga' => $product['HARGA'],
-                'qty' => $qty,
-                'gambar' => $product['GAMBAR']
+                'nama'   => $product['nama'],
+                'harga'  => $product['harga'],
+                'qty'    => $qty,
+                'gambar' => $product['gambar']
             ];
         }
         
-        // Kembalikan ke index.php dengan status sukses agar muncul alert hijau Bootstrap
+        // Kembalikan ke index.php dengan status sukses
         header("Location: index.php?success=1");
         exit;
     } else {

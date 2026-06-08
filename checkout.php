@@ -17,21 +17,21 @@ if (isset($_POST['buy_now_submit']) || isset($_GET['direct_buy'])) {
     $p_id = isset($_POST['product_id']) ? intval($_POST['product_id']) : intval($_GET['product_id'] ?? 0);
     $p_qty = isset($_POST['qty']) ? intval($_POST['qty']) : intval($_GET['qty'] ?? 1);
     
-    $q_prod = "SELECT id, nama, harga, gambar FROM produk_sah WHERE id = :id";
-    $st_prod = oci_parse($koneksi, $q_prod);
-    oci_bind_by_name($st_prod, ":id", $p_id);
-    oci_execute($st_prod);
-    $prod_data = oci_fetch_array($st_prod, OCI_ASSOC);
+    $q_prod = "SELECT id, nama, harga, gambar FROM produk_sah WHERE id = ?";
+    $st_prod = $koneksi->prepare($q_prod);
+    $st_prod->bind_param("i", $p_id);
+    $st_prod->execute();
+    $prod_data = $st_prod->get_result()->fetch_assoc();
+    $st_prod->close();
     
     if ($prod_data) {
         $items_to_buy[$p_id] = [
-            'nama'  => $prod_data['NAMA'],
-            'harga' => $prod_data['HARGA'],
+            'nama'  => $prod_data['nama'],
+            'harga' => $prod_data['harga'],
             'qty'   => $p_qty,
-            'gambar'=> $prod_data['GAMBAR']
+            'gambar'=> $prod_data['gambar']
         ];
     }
-    oci_free_statement($st_prod);
 } 
 else if (isset($_SESSION['cart']) && count($_SESSION['cart']) > 0) {
     $items_to_buy = $_SESSION['cart'];
@@ -41,12 +41,12 @@ else {
     exit;
 }
 
-$user_query = "SELECT * FROM users_sah WHERE id = :user_id_prm"; 
-$stmt_user = oci_parse($koneksi, $user_query);
-oci_bind_by_name($stmt_user, ":user_id_prm", $user_id);
-oci_execute($stmt_user);
-$user = oci_fetch_array($stmt_user, OCI_ASSOC);
-oci_free_statement($stmt_user);
+$user_query = "SELECT * FROM users_sah WHERE id = ?"; 
+$stmt_user = $koneksi->prepare($user_query);
+$stmt_user->bind_param("i", $user_id);
+$stmt_user->execute();
+$user = $stmt_user->get_result()->fetch_assoc();
+$stmt_user->close();
 ?>
 
 <!DOCTYPE html>
@@ -126,7 +126,7 @@ oci_free_statement($stmt_user);
             <div class="card-section-title">Informasi Pengiriman & Pembayaran</div>
             <div class="mb-3">
                 <label class="form-label">Nama Penerima</label>
-                <input type="text" name="nama" class="form-control" value="<?= htmlspecialchars($user['NAMA'] ?? '') ?>" required>
+                <input type="text" name="nama" class="form-control" value="<?= htmlspecialchars($user['nama'] ?? '') ?>" required>
             </div>
             <div class="mb-3">
                 <label class="form-label">No. Telepon / WhatsApp</label>

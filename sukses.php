@@ -17,14 +17,15 @@ if ($invoice_id === 0) {
 }
 
 // --- KODE BARU: AMBIL STATUS TERBARU PESANAN DARI TABEL ORDERS_SAH ---
-$query_status = "SELECT status FROM orders_sah WHERE id = :id";
-$stmt_status = oci_parse($koneksi, $query_status);
-oci_bind_by_name($stmt_status, ":id", $invoice_id);
-oci_execute($stmt_status);
-$order_data = oci_fetch_array($stmt_status, OCI_ASSOC);
-oci_free_statement($stmt_status);
+$query_status = "SELECT status FROM orders_sah WHERE id = ?";
+$stmt_status = $koneksi->prepare($query_status);
+$stmt_status->bind_param("i", $invoice_id);
+$stmt_status->execute();
+$result_status = $stmt_status->get_result();
+$order_data = $result_status->fetch_assoc();
+$stmt_status->close();
 
-$status_sekarang = $order_data['STATUS'] ?? 'Pending';
+$status_sekarang = $order_data['status'] ?? 'Pending';
 // --- AKHIR KODE BARU ---
 ?>
 <!DOCTYPE html>
@@ -66,7 +67,7 @@ $status_sekarang = $order_data['STATUS'] ?? 'Pending';
     <div class="border-top border-bottom py-3 my-3 text-start">
         <div class="d-flex justify-content-between mb-2">
             <span class="text-secondary small">Status Pembayaran</span>
-            <?php if(strtopupper($status_sekarang) == 'PAID' || strtoupper($status_sekarang) == 'SELESAI'): ?>
+            <?php if(strtoupper($status_sekarang) == 'PAID' || strtoupper($status_sekarang) == 'SELESAI'): ?>
                 <span class="badge bg-success rounded-pill px-2 py-1">Sukses (<?= $status_sekarang ?>)</span>
             <?php else: ?>
                 <span class="badge bg-warning text-dark rounded-pill px-2 py-1"><?= $status_sekarang ?></span>

@@ -8,7 +8,7 @@ if (!isset($_SESSION['admin'])) {
     exit;
 }
 
-// Panggil file koneksi Oracle
+// Panggil file koneksi MySQL
 include '../koneksi.php';
 
 // --- LOGIKA UPDATE STATUS OLEH ADMIN ---
@@ -16,39 +16,29 @@ if (isset($_POST['update_status_submit'])) {
     $order_id = intval($_POST['order_id']);
     $status_baru = $_POST['status_pesanan']; // Pending, Paid, Selesai, Cancel
 
-    // Memperbarui kolom STATUS yang baru kita tambahkan di tabel orders_sah
-    $q_update = "UPDATE orders_sah SET status = :status WHERE id = :id";
-    $st_update = oci_parse($koneksi, $q_update);
-    oci_bind_by_name($st_update, ":status", $status_baru);
-    oci_bind_by_name($st_update, ":id", $order_id);
-    
-    if(oci_execute($st_update)) {
-        // Melakukan commit agar update tersimpan permanen di Oracle
-        $st_commit = oci_parse($koneksi, "COMMIT");
-        oci_execute($st_commit);
-        oci_free_statement($st_commit);
-    }
-    oci_free_statement($st_update);
+    // Memperbarui kolom STATUS menggunakan MySQL prepared statement
+    $q_update = "UPDATE orders_sah SET status = ? WHERE id = ?";
+    $st_update = $koneksi->prepare($q_update);
+    $st_update->bind_param("si", $status_baru, $order_id);
+    $st_update->execute();
+    $st_update->close();
     
     header("Location: pesanan.php?msg=success");
     exit;
 }
-// --- AKHIR LOGIKA UPDATE STATUS ---
 
-// QUERY FIX: Menyelaraskan fetch data berdasarkan ID asli kepemilikan orders_sah
+// QUERY ambil data pesanan dari MySQL
 $query = "SELECT o.id, o.nama_penerima, o.telepon, o.metode_bayar, o.total, o.status, u.nama AS nama_user 
           FROM orders_sah o 
           LEFT JOIN users_sah u ON o.user_id = u.id 
           ORDER BY o.id DESC";
 
-$stmt = oci_parse($koneksi, $query);
+$result = $koneksi->query($query);
 
-if (!oci_execute($stmt)) {
-    $e = oci_error($stmt);
+if (!$result) {
     echo "<div class='alert alert-danger m-3'>";
-    echo "<h5>⚠️ Terjadi Kesalahan Struktur Database Oracle</h5>";
-    echo "<p>Pesan Error: <strong>" . htmlspecialchars($e['message']) . "</strong></p>";
-    echo "<p><em>Solusi: Pastikan kolom ID, STATUS, dan TOTAL tersedia pada tabel ORDERS_SAH di skema APEX kamu.</em></p>";
+    echo "<h5>⚠️ Terjadi Kesalahan Struktur Database MySQL</h5>";
+    echo "<p>Pesan Error: <strong>" . htmlspecialchars($koneksi->error) . "</strong></p>";
     echo "</div>";
     exit;
 }
@@ -293,25 +283,25 @@ if (!oci_execute($stmt)) {
                     <?php 
                     $ada_pesanan = false;
                     
-                    while ($row = oci_fetch_array($stmt, OCI_ASSOC + OCI_RETURN_NULLS)) { 
+                    while ($row = $result->fetch_assoc()) { 
                         $ada_pesanan = true;
-                        $status_sekarang = $row['STATUS'] ?? 'Pending';
+                        $status_sekarang = $row['status'] ?? 'Pending';
                     ?>
                         <tr>
-                            <td class="fw-bold text-secondary">#<?= $row['ID'] ?></td>
-                            <td class="fw-semibold"><?= htmlspecialchars($row['NAMA_USER'] ?? 'Guest') ?></td>
+                            <td class="fw-bold text-secondary">#<?= $row['id'] ?></td>
+                            <td class="fw-semibold"><?= htmlspecialchars($row['nama_user'] ?? 'Guest') ?></td>
                             <td>
-                                <div class="fw-medium"><?= htmlspecialchars($row['NAMA_PENERIMA']) ?></div>
-                                <div class="small text-muted"><?= htmlspecialchars($row['TELEPON']) ?></div>
+                                <div class="fw-medium"><?= htmlspecialchars($row['nama_penerima']) ?></div>
+                                <div class="small text-muted"><?= htmlspecialchars($row['telepon']) ?></div>
                             </td>
                             <td>
-                                <span class="badge-pay"><?= htmlspecialchars($row['METODE_BAYAR']) ?></span>
+                                <span class="badge-pay"><?= htmlspecialchars($row['metode_bayar']) ?></span>
                             </td>
-                            <td class="fw-bold text-danger">Rp <?= number_format($row['TOTAL'], 0, ',', '.') ?></td>
+                            <td class="fw-bold text-danger">Rp <?= number_format($row['total'], 0, ',', '.') ?></td>
                             
                             <td>
                                 <form method="POST" action="" class="d-flex gap-1 align-items-center">
-                                    <input type="hidden" name="order_id" value="<?= $row['ID'] ?>">
+                                    <input type="hidden" name="order_id" value="<?= $row['id'] ?>">
                                     <select name="status_pesanan" class="select-status">
                                         <option value="Pending" <?= $status_sekarang == 'Pending' ? 'selected' : '' ?>>Pending</option>
                                         <option value="Paid" <?= $status_sekarang == 'Paid' ? 'selected' : '' ?>>Paid</option>
@@ -325,7 +315,7 @@ if (!oci_execute($stmt)) {
                             </td>
 
                             <td class="text-center">
-                                <a href="detail_pesanan.php?id=<?= $row['ID'] ?>" class="btn btn-detail btn-sm">
+                                <a href="detail_pesanan.php?id=<?= $row['id'] ?>" class="btn btn-detail btn-sm">
                                     <i class="fa-solid fa-eye me-1"></i>Detail
                                 </a>
                             </td>
@@ -336,11 +326,9 @@ if (!oci_execute($stmt)) {
                     if (!$ada_pesanan) {
                         echo "<tr><td colspan='7' class='text-center py-5 text-muted'>
                                 <i class='fa-solid fa-receipt d-block fs-2 mb-3 text-secondary'></i>
-                                Belum ada riwayat pesanan dari pelanggan di database Oracle-mu.
+                                Belum ada riwayat pesanan dari pelanggan.
                               </td></tr>";
                     }
-
-                    oci_free_statement($stmt);
                     ?>
                     </tbody>
                 </table>

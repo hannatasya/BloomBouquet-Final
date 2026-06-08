@@ -17,31 +17,28 @@ if(isset($_POST['login'])){
     if (!isset($koneksi) || !$koneksi) {
         $error = "Gagal menyambung ke database. Cek file koneksi.php!";
     } else {
-        // Query disesuaikan ke nama tabel baru kamu: admin_sah
-        $query = "SELECT * FROM admin_sah WHERE email = :email";
-        $stmt = oci_parse($koneksi, $query);
-        
-        oci_bind_by_name($stmt, ":email", $email);
-        oci_execute($stmt);
-
-        // Ambil hasil
-        $admin = oci_fetch_array($stmt, OCI_ASSOC);
+        // Query MySQL dengan prepared statement
+        $query = "SELECT * FROM admin_sah WHERE email = ?";
+        $stmt = $koneksi->prepare($query);
+        $stmt->bind_param("s", $email);
+        $stmt->execute();
+        $admin = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
 
         if($admin){
-            // 1. Enkripsi password inputan admin ke MD5 agar cocok dengan STANDARD_HASH di Oracle
+            // Enkripsi password inputan admin ke MD5
             $password_md5 = md5(trim($password));
             
-            // 2. Oracle mengembalikan nama kolom dalam HURUF KAPITAL SEMUA
-            // Kita cocokkan password inputan (MD5) dengan yang ada di database (MD5)
-            if($password_md5 == trim($admin['PASSWORD'])){
-                $_SESSION['admin'] = $admin['ID'];
+            // Di MySQL, key array mengikuti nama kolom (lowercase)
+            if($password_md5 == trim($admin['password'])){
+                $_SESSION['admin'] = $admin['id'];
                 header("Location: index.php");
                 exit;
             } else {
                 $error = "Password salah!";
             }
         } else {
-            $error = "Email tidak ditemukan! Sudah ketik COMMIT di Oracle?";
+            $error = "Email tidak ditemukan!";
         }
     }
 }

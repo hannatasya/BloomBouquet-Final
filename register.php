@@ -1,5 +1,5 @@
 <?php
-// 1. AKTIFKAN SESSION
+// AKTIFKAN SESSION
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -28,13 +28,14 @@ if(isset($_POST['register'])){
     } else if($password_raw !== $confirm_password){
         $alert = '<div class="alert alert-danger text-center">Konfirmasi password tidak cocok! ❌</div>';
     } else {
-        // Cek email duplikat
-        $query_cek = "SELECT * FROM users_sah WHERE email = :email";
-        $cek_email = oci_parse($koneksi, $query_cek);
-        oci_bind_by_name($cek_email, ":email", $email);
-        oci_execute($cek_email);
+        // Cek email duplikat dengan MySQL prepared statement
+        $query_cek = "SELECT id FROM users_sah WHERE email = ?";
+        $cek_email = $koneksi->prepare($query_cek);
+        $cek_email->bind_param("s", $email);
+        $cek_email->execute();
+        $cek_email->store_result();
 
-        if(oci_fetch_array($cek_email, OCI_ASSOC)){
+        if($cek_email->num_rows > 0){
             $alert = '<div class="alert alert-warning text-center">Email sudah terdaftar ❌</div>';
         } else {
             // Generate OTP
@@ -75,7 +76,7 @@ if(isset($_POST['register'])){
                 $alert = '<div class="alert alert-danger text-center">Gagal kirim email: ' . $mail->ErrorInfo . '</div>';
             }
         }
-        oci_free_statement($cek_email);
+        $cek_email->close();
     }
 }
 
@@ -83,23 +84,21 @@ if(isset($_POST['register'])){
 if(isset($_POST['verify_otp'])){
     $input_otp = $_POST['otp_code'];
     
-    // Pastikan session temp_user ada sebelum mengakses
     if(isset($_SESSION['temp_user']) && $input_otp == $_SESSION['temp_user']['otp']){
         $data = $_SESSION['temp_user'];
-        $query_insert = "INSERT INTO users_sah (nama, email, telepon, password) VALUES (:nama, :email, :telepon, :password)";
-        $stmt = oci_parse($koneksi, $query_insert);
-        oci_bind_by_name($stmt, ":nama", $data['nama']);
-        oci_bind_by_name($stmt, ":email", $data['email']);
-        oci_bind_by_name($stmt, ":telepon", $data['telepon']);
-        oci_bind_by_name($stmt, ":password", $data['password']);
+
+        // Insert ke MySQL dengan prepared statement
+        $query_insert = "INSERT INTO users_sah (nama, email, telepon, password) VALUES (?, ?, ?, ?)";
+        $stmt = $koneksi->prepare($query_insert);
+        $stmt->bind_param("ssss", $data['nama'], $data['email'], $data['telepon'], $data['password']);
         
-        if(oci_execute($stmt)){
-            oci_commit($koneksi);
+        if($stmt->execute()){
             unset($_SESSION['temp_user']);
             unset($_SESSION['verify_mode']);
             $alert = '<div class="alert alert-success text-center">Registrasi Berhasil! Silakan Login.</div>';
             header("refresh:2;url=login.php");
         }
+        $stmt->close();
     } else {
         $alert = '<div class="alert alert-danger text-center">Kode OTP Salah! ❌</div>';
     }

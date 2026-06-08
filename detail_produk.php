@@ -4,13 +4,13 @@ include 'koneksi.php';
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
-// Ambil data produk dari Oracle
-$query = "SELECT * FROM produk_sah WHERE id = :id";
-$stmt = oci_parse($koneksi, $query);
-oci_bind_by_name($stmt, ":id", $id);
-oci_execute($stmt);
-
-$p = oci_fetch_array($stmt, OCI_ASSOC);
+// Ambil data produk dari MySQL
+$query = "SELECT * FROM produk_sah WHERE id = ?";
+$stmt = $koneksi->prepare($query);
+$stmt->bind_param("i", $id);
+$stmt->execute();
+$p = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
 if(!$p){
     echo "<div class='container mt-5'>
@@ -20,17 +20,15 @@ if(!$p){
     exit;
 }
 
-$teks_deskripsi = 'Tidak ada deskripsi.';
-if (isset($p['DESKRIPSI'])) {
-    $teks_deskripsi = is_object($p['DESKRIPSI']) ? $p['DESKRIPSI']->load() : $p['DESKRIPSI'];
-}
+// Di MySQL, kolom deskripsi langsung berupa string (tidak perlu load() seperti CLOB Oracle)
+$teks_deskripsi = $p['deskripsi'] ?? 'Tidak ada deskripsi.';
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title><?= htmlspecialchars($p['NAMA']) ?> - Detail Produk</title>
+<title><?= htmlspecialchars($p['nama']) ?> - Detail Produk</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -109,29 +107,28 @@ input[type=number] {
 <div class="product-card">
     <div class="row g-4 align-items-center">
         <div class="col-md-6 text-center">
-            <img src="assets/img/<?= htmlspecialchars($p['GAMBAR']) ?>" alt="<?= htmlspecialchars($p['NAMA']) ?>" class="product-img" onerror="this.src='https://via.placeholder.com/300x230?text=No+Image'">
+            <img src="assets/img/<?= htmlspecialchars($p['gambar']) ?>" alt="<?= htmlspecialchars($p['nama']) ?>" class="product-img" onerror="this.src='https://via.placeholder.com/300x230?text=No+Image'">
         </div>
         <div class="col-md-6">
-            <h2 class="product-name"><?= htmlspecialchars($p['NAMA']) ?></h2>
-            <p class="price">Rp <?= number_format($p['HARGA'],0,',','.') ?></p>
+            <h2 class="product-name"><?= htmlspecialchars($p['nama']) ?></h2>
+            <p class="price">Rp <?= number_format($p['harga'],0,',','.') ?></p>
             
             <p class="description"><?= nl2br(htmlspecialchars($teks_deskripsi)) ?></p>
 
             <form method="POST" action="keranjang.php" class="d-flex align-items-center gap-3 mt-3 mb-3">
-                <input type="hidden" name="id_produk" value="<?= $p['ID'] ?>">
-                <input type="hidden" name="nama" value="<?= htmlspecialchars($p['NAMA']) ?>">
-                <input type="hidden" name="harga" value="<?= $p['HARGA'] ?>">
-                <input type="hidden" name="gambar" value="<?= htmlspecialchars($p['GAMBAR']) ?>">
+                <input type="hidden" name="id_produk" value="<?= $p['id'] ?>">
+                <input type="hidden" name="nama" value="<?= htmlspecialchars($p['nama']) ?>">
+                <input type="hidden" name="harga" value="<?= $p['harga'] ?>">
+                <input type="hidden" name="gambar" value="<?= htmlspecialchars($p['gambar']) ?>">
                 
                 <input type="number" name="qty" value="1" min="1">
                 <button type="submit" name="add_to_cart" class="btn btn-custom">Tambah ke Keranjang</button>
             </form>
 
-            <a href="kategori.php?nama=<?= urlencode(strtolower($p['KATEGORI'])) ?>" class="btn btn-secondary">Kembali</a>
+            <a href="kategori.php?nama=<?= urlencode(strtolower($p['kategori'])) ?>" class="btn btn-secondary">Kembali</a>
         </div>
     </div>
 </div>
 
-<?php oci_free_statement($stmt); ?>
 </body>
 </html>

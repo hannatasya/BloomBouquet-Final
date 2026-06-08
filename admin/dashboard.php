@@ -2,19 +2,18 @@
 // Pastikan session dimulai di paling atas halaman
 session_start();
 
-// Periksa apakah admin sudah login, jika belum silakan tendang kembali ke halaman login
+// Periksa apakah admin sudah login
 if (!isset($_SESSION['admin'])) {
     header("Location: login_admin.php");
     exit;
 }
 
-// Panggil file koneksi Oracle
+// Panggil file koneksi MySQL
 include '../koneksi.php';
 
-// 1. Tulis query SQL untuk mengambil data dari tabel produk_sah
+// Query mengambil data dari tabel produk_sah (MySQL)
 $query = "SELECT * FROM produk_sah ORDER BY id DESC";
-$stmt = oci_parse($koneksi, $query);
-oci_execute($stmt);
+$result = $koneksi->query($query);
 ?>
 
 <!DOCTYPE html>
@@ -35,7 +34,7 @@ oci_execute($stmt);
             display: flex;
         }
 
-        /* Sidebar Styling (Sama dengan index.php) */
+        /* Sidebar Styling */
         .sidebar {
             width: 260px;
             height: 100vh;
@@ -124,7 +123,6 @@ oci_execute($stmt);
         }
 
         .content-card {
-            background: #width;
             border: none;
             border-radius: 20px;
             padding: 30px;
@@ -262,21 +260,21 @@ oci_execute($stmt);
                     <tbody>
                     <?php 
                     $ada_data = false;
-                    // 2. Looping data menggunakan fungsi Oracle oci_fetch_array
-                    while ($p = oci_fetch_array($stmt, OCI_ASSOC + OCI_RETURN_NULLS)) { 
+                    // Looping data menggunakan fetch_assoc MySQL
+                    while ($p = $result->fetch_assoc()) { 
                         $ada_data = true;
                     ?>
                         <tr>
-                            <td class="fw-semibold"><?= htmlspecialchars($p['NAMA']) ?></td>
-                            <td class="text-success fw-medium">Rp <?= number_format($p['HARGA'], 0, ',', '.') ?></td>
+                            <td class="fw-semibold"><?= htmlspecialchars($p['nama']) ?></td>
+                            <td class="text-success fw-medium">Rp <?= number_format($p['harga'], 0, ',', '.') ?></td>
                             <td>
-                                <span class="badge-kategori"><?= htmlspecialchars($p['KATEGORI'] ?? 'Umum') ?></span>
+                                <span class="badge-kategori"><?= htmlspecialchars($p['kategori'] ?? 'Umum') ?></span>
                             </td>
                             <td class="text-center">
-                                <a href="edit_produk.php?id=<?= $p['ID'] ?>" class="btn btn-edit btn-sm me-1">
+                                <a href="edit_produk.php?id=<?= $p['id'] ?>" class="btn btn-edit btn-sm me-1">
                                     <i class="fa-solid fa-pen-to-square me-1"></i>Edit
                                 </a>
-                                <a href="hapus_produk.php?id=<?= $p['ID'] ?>" class="btn btn-delete btn-sm" onclick="return confirm('Yakin ingin menghapus produk ini?')">
+                                <a href="hapus_produk.php?id=<?= $p['id'] ?>" class="btn btn-delete btn-sm" onclick="return confirm('Yakin ingin menghapus produk ini?')">
                                     <i class="fa-solid fa-trash me-1"></i>Hapus
                                 </a>
                             </td>
@@ -288,12 +286,9 @@ oci_execute($stmt);
                     if (!$ada_data) {
                         echo "<tr><td colspan='4' class='text-center py-5 text-muted'>
                                 <i class='fa-solid fa-folder-open d-block fs-2 mb-3 text-secondary'></i>
-                                Belum ada data produk di tabel Oracle-mu. Silakan klik tombol Tambah Produk Baru di atas!
+                                Belum ada data produk. Silakan klik tombol Tambah Produk Baru di atas!
                               </td></tr>";
                     }
-
-                    // 3. Bebaskan statement setelah selesai digunakan
-                    oci_free_statement($stmt);
                     ?>
                     </tbody>
                 </table>

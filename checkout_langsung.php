@@ -12,13 +12,14 @@ if (!isset($_SESSION['user_id'])) {
 $id_produk = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
 if ($id_produk > 0) {
-    // Cek apakah produknya beneran ada di database Oracle
-    $query = "SELECT id FROM produk_sah WHERE id = :id";
-    $stmt = oci_parse($koneksi, $query);
-    oci_bind_by_name($stmt, ":id", $id_produk);
-    oci_execute($stmt);
+    // Cek apakah produknya beneran ada di database MySQL
+    $query = "SELECT id FROM produk_sah WHERE id = ?";
+    $stmt = $koneksi->prepare($query);
+    $stmt->bind_param("i", $id_produk);
+    $stmt->execute();
     
-    $produk = oci_fetch_array($stmt, OCI_ASSOC);
+    $result = $stmt->get_result();
+    $produk = $result->fetch_assoc();
     
     if ($produk) {
         // Jika produk valid, masukkan langsung ke dalam session keranjang belanja
@@ -30,14 +31,14 @@ if ($id_produk > 0) {
             $_SESSION['keranjang'][$id_produk] = 1;
         }
         
-        // Bersihkan statement Oracle
-        oci_free_statement($stmt);
+        // Bersihkan statement MySQL
+        $stmt->close();
         
         // LANGSUNG REDIRECT: Loncat langsung ke halaman checkout.php tanpa mampir keranjang lama
         header("Location: checkout.php");
         exit;
     } else {
-        oci_free_statement($stmt);
+        $stmt->close();
         echo "<script>alert('Produk tidak ditemukan!'); window.location='index.php';</script>";
         exit;
     }

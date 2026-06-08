@@ -17,30 +17,31 @@ if ($order_id <= 0) {
     exit;
 }
 
-// 1. QUERY AMBIL DATA INDUK PENGIRIMAN (ORDERS_SAH) - Termasuk kolom KETERANGAN yang baru dibuat
+// 1. QUERY AMBIL DATA INDUK PENGIRIMAN (orders_sah) - MySQL
 $q_order = "SELECT o.*, u.nama AS nama_user 
             FROM orders_sah o 
             LEFT JOIN users_sah u ON o.user_id = u.id 
-            WHERE o.id = :id";
+            WHERE o.id = ?";
 
-$st_order = oci_parse($koneksi, $q_order);
-oci_bind_by_name($st_order, ":id", $order_id);
-oci_execute($st_order);
-$order = oci_fetch_array($st_order, OCI_ASSOC);
+$st_order = $koneksi->prepare($q_order);
+$st_order->bind_param("i", $order_id);
+$st_order->execute();
+$order = $st_order->get_result()->fetch_assoc();
+$st_order->close();
 
 if (!$order) {
     echo "<script>alert('Data pesanan tidak ditemukan di database!'); window.location='pesanan.php';</script>";
     exit;
 }
-oci_free_statement($st_order);
 
-// 2. QUERY AMBIL RINCIAN BARANG YANG DIBELI (ORDER_ITEMS_SAH)
-$pesanan_id_relasi = $order['PESANAN_ID'] ?? $order['ID'];
+// 2. QUERY AMBIL RINCIAN BARANG YANG DIBELI (order_items_sah) - MySQL
+$pesanan_id_relasi = $order['pesanan_id'] ?? $order['id'];
 
-$q_items = "SELECT * FROM order_items_sah WHERE order_id = :ord_id";
-$st_items = oci_parse($koneksi, $q_items);
-oci_bind_by_name($st_items, ":ord_id", $pesanan_id_relasi);
-oci_execute($st_items);
+$q_items = "SELECT * FROM order_items_sah WHERE order_id = ?";
+$st_items = $koneksi->prepare($q_items);
+$st_items->bind_param("i", $pesanan_id_relasi);
+$st_items->execute();
+$result_items = $st_items->get_result();
 ?>
 
 <!DOCTYPE html>
@@ -48,7 +49,7 @@ oci_execute($st_items);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detail Pesanan #<?= $order['ID'] ?> - Bloom Bouquet</title>
+    <title>Detail Pesanan #<?= $order['id'] ?> - Bloom Bouquet</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
@@ -112,7 +113,7 @@ oci_execute($st_items);
             </div>
             <div class="text-end">
                 <span class="fs-4 title-brand"><i class="fa-solid fa-seedling"></i> Bloom Bouquet</span>
-                <div class="fw-bold text-secondary mt-1">ID ORDER: #<?= $order['ID'] ?></div>
+                <div class="fw-bold text-secondary mt-1">ID ORDER: #<?= $order['id'] ?></div>
             </div>
         </div>
 
@@ -123,42 +124,37 @@ oci_execute($st_items);
                 <h5 class="fw-bold text-secondary mb-3"><i class="fa-solid fa-user me-2"></i>Data Pemesan & Penerima</h5>
                 
                 <div class="info-label">Akun Pelanggan:</div>
-                <div class="info-value"><?= htmlspecialchars($order['NAMA_USER'] ?? 'Guest / Akun Terhapus') ?></div>
+                <div class="info-value"><?= htmlspecialchars($order['nama_user'] ?? 'Guest / Akun Terhapus') ?></div>
 
                 <div class="info-label">Nama Penerima Paket:</div>
-                <div class="info-value"><?= htmlspecialchars($order['NAMA_PENERIMA'] ?? '-') ?></div>
+                <div class="info-value"><?= htmlspecialchars($order['nama_penerima'] ?? '-') ?></div>
 
                 <div class="info-label">No. Telepon / WhatsApp:</div>
-                <div class="info-value"><?= htmlspecialchars($order['TELEPON'] ?? '-') ?></div>
+                <div class="info-value"><?= htmlspecialchars($order['telepon'] ?? '-') ?></div>
             </div>
             
             <div class="col-md-6">
                 <h5 class="fw-bold text-secondary mb-3"><i class="fa-solid fa-truck me-2"></i>Logistik & Pembayaran</h5>
                 
                 <div class="info-label">Metode Pembayaran Pilihan:</div>
-                <div class="info-value"><span class="badge bg-info px-2 py-1 text-dark"><?= htmlspecialchars($order['METODE_BAYAR'] ?? '-') ?></span></div>
+                <div class="info-value"><span class="badge bg-info px-2 py-1 text-dark"><?= htmlspecialchars($order['metode_bayar'] ?? '-') ?></span></div>
 
                 <div class="info-label">Jadwal Rencana Antar:</div>
                 <div class="info-value">
-                    <i class="fa-regular fa-calendar me-1"></i> <?= htmlspecialchars($order['TGL_ANTAR'] ?? '-') ?> 
-                    <i class="fa-regular fa-clock ms-2 me-1"></i> <?= htmlspecialchars($order['JAM_ANTAR'] ?? '-') ?>
+                    <i class="fa-regular fa-calendar me-1"></i> <?= htmlspecialchars($order['tgl_antar'] ?? '-') ?> 
+                    <i class="fa-regular fa-clock ms-2 me-1"></i> <?= htmlspecialchars($order['jam_antar'] ?? '-') ?>
                 </div>
 
                 <div class="info-label">Titik Koordinat Lokasi:</div>
-                <div class="info-value"><?= htmlspecialchars($order['LOKASI_KOORDINAT'] ?? 'Tidak dilampirkan') ?></div>
+                <div class="info-value"><?= htmlspecialchars($order['lokasi_koordinat'] ?? 'Tidak dilampirkan') ?></div>
             </div>
 
             <div class="col-md-6 mt-2">
                 <div class="info-label">Alamat Lengkap Tujuan:</div>
                 <div class="info-value p-3 bg-light rounded-3 fw-medium" style="border-left: 4px solid #bd6a42; min-height: 80px;">
                     <?php 
-                    $alamat_teks = '';
-                    if (is_object($order['ALAMAT'])) {
-                        $alamat_teks = $order['ALAMAT']->read($order['ALAMAT']->size());
-                    } else {
-                        $alamat_teks = $order['ALAMAT'];
-                    }
-                    echo nl2br(htmlspecialchars($alamat_teks ?? '-')); 
+                    // Di MySQL, kolom alamat langsung berupa string biasa (tidak ada CLOB seperti Oracle)
+                    echo nl2br(htmlspecialchars($order['alamat'] ?? '-')); 
                     ?>
                 </div>
             </div>
@@ -166,7 +162,7 @@ oci_execute($st_items);
             <div class="col-md-6 mt-2">
                 <div class="info-label">Keterangan / Catatan Tambahan:</div>
                 <div class="info-value p-3 bg-light rounded-3 fw-medium" style="border-left: 4px solid #ff6fa5; min-height: 80px; color: #554d46;">
-                    <?= (!empty($order['KETERANGAN'])) ? nl2br(htmlspecialchars($order['KETERANGAN'])) : '<i>Tidak ada catatan tambahan dari pembeli.</i>'; ?>
+                    <?= (!empty($order['keterangan'])) ? nl2br(htmlspecialchars($order['keterangan'])) : '<i>Tidak ada catatan tambahan dari pembeli.</i>'; ?>
                 </div>
             </div>
         </div>
@@ -186,31 +182,31 @@ oci_execute($st_items);
                 <?php 
                 $total_hitung = 0;
                 $ada_item = false;
-                while ($item = oci_fetch_array($st_items, OCI_ASSOC)) {
+                while ($item = $result_items->fetch_assoc()) {
                     $ada_item = true;
-                    $harga = $item['HARGA'] ?? 0;
-                    $qty = $item['QTY'] ?? 0;
+                    $harga = $item['harga'] ?? 0;
+                    $qty = $item['qty'] ?? 0;
                     $subtotal = $harga * $qty;
                     $total_hitung += $subtotal;
                 ?>
                     <tr>
-                        <td class="fw-semibold ps-3"><?= htmlspecialchars($item['NAMA_PRODUK'] ?? 'Buket Bunga') ?></td>
+                        <td class="fw-semibold ps-3"><?= htmlspecialchars($item['nama_produk'] ?? 'Buket Bunga') ?></td>
                         <td class="text-end">Rp <?= number_format($harga, 0, ',', '.') ?></td>
                         <td class="text-center fw-bold"><?= $qty ?>x</td>
                         <td class="text-end fw-bold text-dark pe-3">Rp <?= number_format($subtotal, 0, ',', '.') ?></td>
                     </tr>
                 <?php 
                 } 
-                oci_free_statement($st_items);
+                $st_items->close();
 
                 if (!$ada_item) {
                     echo "<tr><td colspan='4' class='text-center py-4 text-muted small'>Rincian item produk tidak tercatat / langsung checkout manual.</td></tr>";
-                    $total_hitung = $order['TOTAL'];
+                    $total_hitung = $order['total'];
                 }
                 ?>
                 <tr class="table-light fs-5">
                     <td colspan="3" class="text-end fw-bold py-3">Total Akhir Pembayaran:</td>
-                    <td class="text-end fw-bold text-danger py-3 pe-3">Rp <?= number_format($order['TOTAL'] ?? $total_hitung, 0, ',', '.') ?></td>
+                    <td class="text-end fw-bold text-danger py-3 pe-3">Rp <?= number_format($order['total'] ?? $total_hitung, 0, ',', '.') ?></td>
                 </tr>
                 </tbody>
             </table>

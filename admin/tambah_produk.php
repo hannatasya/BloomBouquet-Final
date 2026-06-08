@@ -13,7 +13,7 @@ if (isset($_POST['simpan'])) {
     $nama     = $_POST['nama'];
     $harga    = $_POST['harga'];
     $kategori = $_POST['kategori'];
-    $deskripsi = $_POST['deskripsi']; // <-- Ambil input deskripsi dari form
+    $deskripsi = $_POST['deskripsi'];
     
     // Proses Upload Gambar
     $gambar    = $_FILES['gambar']['name'];
@@ -22,36 +22,24 @@ if (isset($_POST['simpan'])) {
     // Tentukan lokasi penyimpanan file gambar (masuk ke folder assets/img)
     $dir_tujuan = "../assets/img/" . $gambar;
     
-    // PERBAIKAN: Menggunakan move_uploaded_file bawaan PHP yang benar
     if (move_uploaded_file($tmp_name, $dir_tujuan) || empty($gambar)) {
-        // Jika tidak upload gambar, set default placeholder atau nama file lama
         if(empty($gambar)) { $gambar = "no-image.jpg"; }
 
-        // PERBAIKAN UTAMA: Menghapus kolom 'id' dan 'produk_seq.NEXTVAL' agar tidak memicu ORA-32795
-        $query = "INSERT INTO produk_sah (nama, harga, kategori, deskripsi, gambar) 
-                  VALUES (:nama, :harga, :kategori, :deskripsi, :gambar)";
+        // MySQL: INSERT tanpa perlu NEXTVAL sequence seperti Oracle
+        $query = "INSERT INTO produk_sah (nama, harga, kategori, deskripsi, gambar) VALUES (?, ?, ?, ?, ?)";
         
-        $stmt = oci_parse($koneksi, $query);
+        $stmt = $koneksi->prepare($query);
+        $stmt->bind_param("sdsss", $nama, $harga, $kategori, $deskripsi, $gambar);
         
-        // Bind Parameter untuk keamanan database
-        oci_bind_by_name($stmt, ":nama", $nama);
-        oci_bind_by_name($stmt, ":harga", $harga);
-        oci_bind_by_name($stmt, ":kategori", $kategori);
-        oci_bind_by_name($stmt, ":deskripsi", $deskripsi); 
-        oci_bind_by_name($stmt, ":gambar", $gambar); 
-        
-        $r = oci_execute($stmt);
-        
-        if ($r) {
+        if ($stmt->execute()) {
             echo "<script>
                     alert('Produk Bouquet Berhasil Ditambahkan!');
                     window.location.href='dashboard.php';
                   </script>";
         } else {
-            $e = oci_error($stmt);
-            echo "<script>alert('Gagal Menambah Data: " . htmlentities($e['message']) . "');</script>";
+            echo "<script>alert('Gagal Menambah Data: " . htmlentities($koneksi->error) . "');</script>";
         }
-        oci_free_statement($stmt);
+        $stmt->close();
     }
 }
 ?>

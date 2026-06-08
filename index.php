@@ -5,14 +5,9 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 include 'koneksi.php';
 
-// Query memfilter produk Best Seller
+// Query memfilter produk Best Seller menggunakan MySQL
 $query = "SELECT * FROM produk_sah WHERE is_best_seller = 1";
-$data = oci_parse($koneksi, $query);
-
-if (!oci_execute($data)) {
-    $e = oci_error($data);
-    echo "Error: " . $e['message'];
-}
+$result = $koneksi->query($query);
 ?>
 
 <!DOCTYPE html>
@@ -50,7 +45,7 @@ if (!oci_execute($data)) {
             color: white; 
             text-align: center; 
             padding: 20px;
-            overflow: hidden; /* Mencegah blur keluar dari area */
+            overflow: hidden;
         }
         
         /* Layer untuk background blur */
@@ -59,8 +54,8 @@ if (!oci_execute($data)) {
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
             background: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url('assets/img/flower.jpeg') center/cover no-repeat;
-            filter: blur(4px); /* Mengatur tingkat blur */
-            transform: scale(1.05); /* Memperbesar sedikit agar pinggiran tidak putih saat blur */
+            filter: blur(4px);
+            transform: scale(1.05);
             z-index: 0;
         }
 
@@ -131,19 +126,19 @@ if (!oci_execute($data)) {
 <section id="produk" class="container py-5">
     <h2 class="text-center section-title">Best Seller 🌟</h2>
     <div class="row g-4 justify-content-center">
-    <?php while($p = oci_fetch_array($data, OCI_ASSOC)): ?>
+    <?php while($p = $result->fetch_assoc()): ?>
         <div class="col-md-3">
             <div class="card product-card h-100">
-                <a href="detail_produk.php?id=<?= $p['ID'] ?>">
-                    <img src="assets/img/<?= $p['GAMBAR'] ?>" class="card-img-top" onerror="this.src='https://via.placeholder.com/300x230'">
+                <a href="detail_produk.php?id=<?= $p['id'] ?>">
+                    <img src="assets/img/<?= $p['gambar'] ?>" class="card-img-top" onerror="this.src='https://via.placeholder.com/300x230'">
                 </a>
                 <div class="card-body text-center d-flex flex-column justify-content-between">
                     <div>
-                        <h5 class="product-title"><?= htmlspecialchars($p['NAMA']) ?></h5>
-                        <p class="price">Rp <?= number_format($p['HARGA'],0,',','.') ?></p>
+                        <h5 class="product-title"><?= htmlspecialchars($p['nama']) ?></h5>
+                        <p class="price">Rp <?= number_format($p['harga'],0,',','.') ?></p>
                     </div>
                     <form method="POST" action="tambah_keranjang.php">
-                        <input type="hidden" name="product_id" value="<?= $p['ID'] ?>">
+                        <input type="hidden" name="product_id" value="<?= $p['id'] ?>">
                         <div class="qty-controller">
                             <button type="button" class="btn-qty" onclick="changeQty(this, -1)">-</button>
                             <input type="number" name="qty" class="qty-input" value="1" readonly>
@@ -151,7 +146,7 @@ if (!oci_execute($data)) {
                         </div>
                         <div class="action-buttons">
                             <button type="submit" name="add_to_cart" class="btn-cart">🛒 Keranjang</button>
-                            <a href="checkout.php?direct_buy=1&product_id=<?= $p['ID'] ?>&qty=1" class="btn-buy buy-now-link" data-id="<?= $p['ID'] ?>" onclick="prosesBeliSekarang(this, event)">Beli Sekarang</a>
+                            <a href="checkout.php?direct_buy=1&product_id=<?= $p['id'] ?>&qty=1" class="btn-buy buy-now-link" data-id="<?= $p['id'] ?>" onclick="prosesBeliSekarang(this, event)">Beli Sekarang</a>
                         </div>
                     </form>
                 </div>

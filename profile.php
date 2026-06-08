@@ -10,26 +10,29 @@ if(!isset($_SESSION['user_id'])){
 
 $user_id = $_SESSION['user_id'];
 
-// --- 1. Ambil data user terbaru (Oracle Style) ---
-$query_user = "SELECT * FROM users_sah WHERE id = :user_id_prm";
-$stmt_user = oci_parse($koneksi, $query_user);
-oci_bind_by_name($stmt_user, ":user_id_prm", $user_id);
-oci_execute($stmt_user);
-$user = oci_fetch_array($stmt_user, OCI_ASSOC);
+// --- 1. Ambil data user terbaru (MySQL) ---
+$query_user = "SELECT * FROM users_sah WHERE id = ?";
+$stmt_user = $koneksi->prepare($query_user);
+$stmt_user->bind_param("i", $user_id);
+$stmt_user->execute();
+$user = $stmt_user->get_result()->fetch_assoc();
+$stmt_user->close();
 
 // --- 2. Ambil riwayat keranjang dari Session ---
 $cart = isset($_SESSION['cart']) ? $_SESSION['cart'] : [];
 
-// --- 3. Ambil riwayat pesanan (Oracle Style) ---
-$query_order = "SELECT ID, TO_CHAR(TGL_ORDER, 'DD-MM-YYYY HH24:MI') AS TGL_FORMAT, TOTAL, STATUS FROM orders_sah WHERE user_id = :user_id_prm ORDER BY id DESC";
-$stmt_order = oci_parse($koneksi, $query_order);
-oci_bind_by_name($stmt_order, ":user_id_prm", $user_id);
-oci_execute($stmt_order);
+// --- 3. Ambil riwayat pesanan (MySQL) ---
+$query_order = "SELECT id, DATE_FORMAT(tgl_order, '%d-%m-%Y %H:%i') AS tgl_format, total, status FROM orders_sah WHERE user_id = ? ORDER BY id DESC";
+$stmt_order = $koneksi->prepare($query_order);
+$stmt_order->bind_param("i", $user_id);
+$stmt_order->execute();
+$result_order = $stmt_order->get_result();
 
 $orders = [];
-while($row = oci_fetch_array($stmt_order, OCI_ASSOC)){
+while($row = $result_order->fetch_assoc()){
     $orders[] = $row;
 }
+$stmt_order->close();
 
 $updated = isset($_GET['updated']);
 $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
@@ -92,16 +95,16 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
     <div class="profile-header d-flex flex-column flex-sm-row align-items-center gap-4 text-center text-sm-start">
         <div class="avatar-container">
             <div class="avatar-circle">
-                <?php if(!empty($user['FOTO']) && file_exists('assets/img/' . $user['FOTO']) && $user['FOTO'] !== 'default_avatar.png'): ?>
-                    <img src="assets/img/<?= htmlspecialchars($user['FOTO']) ?>" alt="Foto Profil">
+                <?php if(!empty($user['foto']) && file_exists('assets/img/' . $user['foto']) && $user['foto'] !== 'default_avatar.png'): ?>
+                    <img src="assets/img/<?= htmlspecialchars($user['foto']) ?>" alt="Foto Profil">
                 <?php else: ?>
-                    <?= strtoupper(substr(htmlspecialchars($user['NAMA'] ?? 'B'), 0, 1)) ?>
+                    <?= strtoupper(substr(htmlspecialchars($user['nama'] ?? 'B'), 0, 1)) ?>
                 <?php endif; ?>
             </div>
         </div>
         <div>
             <span class="badge bg-white text-dark mb-1 px-3 py-1 fw-bold rounded-pill" style="opacity: 0.9; font-size: 0.75rem;">PELANGGAN SETIA</span>
-            <h2 class="fw-bold m-0 mt-1">Halo, <?= htmlspecialchars($user['NAMA'] ?? 'Pelanggan') ?>!</h2>
+            <h2 class="fw-bold m-0 mt-1">Halo, <?= htmlspecialchars($user['nama'] ?? 'Pelanggan') ?>!</h2>
             <p class="m-0 text-white-50 small mt-1">Selamat datang kembali di dashboard akun Bloom Bouquet Anda.</p>
         </div>
     </div>
@@ -124,13 +127,13 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
                 <h4 class="section-title"><i class="bi bi-person-bounding-box"></i> Ringkasan Akun</h4>
                 <div class="mt-3">
                     <div class="info-label">Nama Lengkap</div>
-                    <div class="info-value"><?= htmlspecialchars($user['NAMA'] ?? '-') ?></div>
+                    <div class="info-value"><?= htmlspecialchars($user['nama'] ?? '-') ?></div>
                     
                     <div class="info-label">Alamat Email</div>
-                    <div class="info-value"><?= htmlspecialchars($user['EMAIL'] ?? '-') ?></div>
+                    <div class="info-value"><?= htmlspecialchars($user['email'] ?? '-') ?></div>
                     
                     <div class="info-label">Nomor Telepon</div>
-                    <div class="info-value"><?= htmlspecialchars($user['TELEPON'] ?? '-') ?></div>
+                    <div class="info-value"><?= htmlspecialchars($user['telepon'] ?? '-') ?></div>
                 </div>
             </div>
 
@@ -144,11 +147,11 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Nama Lengkap</label>
-                        <input type="text" name="nama" class="form-control input-custom" value="<?= htmlspecialchars($user['NAMA'] ?? '') ?>" required>
+                        <input type="text" name="nama" class="form-control input-custom" value="<?= htmlspecialchars($user['nama'] ?? '') ?>" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">No. Telepon</label>
-                        <input type="text" name="telepon" class="form-control input-custom" value="<?= htmlspecialchars($user['TELEPON'] ?? '') ?>">
+                        <input type="text" name="telepon" class="form-control input-custom" value="<?= htmlspecialchars($user['telepon'] ?? '') ?>">
                     </div>
                     <div class="mb-4">
                         <label class="form-label small fw-semibold text-secondary">Password Baru</label>
@@ -221,8 +224,8 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
                             </thead>
                             <tbody>
                                 <?php foreach($orders as $o): 
-                                    $no_invoice = "BB-" . str_pad($o['ID'], 5, "0", STR_PAD_LEFT);
-                                    $status = isset($o['STATUS']) ? strtolower($o['STATUS']) : 'pending';
+                                    $no_invoice = "BB-" . str_pad($o['id'], 5, "0", STR_PAD_LEFT);
+                                    $status = isset($o['status']) ? strtolower($o['status']) : 'pending';
                                     $badge_color = "bg-warning text-dark"; 
                                     $row_class = ""; 
                                     
@@ -235,14 +238,14 @@ $error = isset($_GET['error']) ? htmlspecialchars($_GET['error']) : null;
                                 ?>
                                 <tr class="<?= $row_class ?>">
                                     <td class="fw-bold"><?= $no_invoice ?></td>
-                                    <td class="small"><?= $o['TGL_FORMAT'] ?></td>
-                                    <td class="fw-bold <?= $status != 'cancel' && $status != 'batal' ? 'text-danger' : '' ?>">Rp <?= number_format($o['TOTAL'],0,',','.') ?></td>
+                                    <td class="small"><?= $o['tgl_format'] ?></td>
+                                    <td class="fw-bold <?= $status != 'cancel' && $status != 'batal' ? 'text-danger' : '' ?>">Rp <?= number_format($o['total'],0,',','.') ?></td>
                                     <td>
-                                        <span class="badge status-badge <?= $badge_color ?>"><?= htmlspecialchars($o['STATUS'] ?? 'Pending') ?></span>
+                                        <span class="badge status-badge <?= $badge_color ?>"><?= htmlspecialchars($o['status'] ?? 'Pending') ?></span>
                                     </td>
                                     <td class="text-end">
                                         <?php if($status == 'paid' || $status == 'sukses' || $status == 'lunas' || $status == 'selesai'): ?>
-                                            <a href="download_struk.php?id=<?= $o['ID'] ?>" class="btn btn-sm btn-success rounded-pill px-3 py-1" target="_blank" style="font-size: 0.8rem; font-weight: 500;">
+                                            <a href="download_struk.php?id=<?= $o['id'] ?>" class="btn btn-sm btn-success rounded-pill px-3 py-1" target="_blank" style="font-size: 0.8rem; font-weight: 500;">
                                                 <i class="bi bi-file-earmark-arrow-down-fill"></i> Struk
                                             </a>
                                         <?php else: ?>

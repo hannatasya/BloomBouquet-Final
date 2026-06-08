@@ -1,62 +1,54 @@
 <?php
-include 'koneksi.php'; // 1. Pindahkan koneksi ke baris paling atas agar session sinkron
+include 'koneksi.php'; // Pindahkan koneksi ke baris paling atas agar session sinkron
 
-// 2. Cek dan aktifkan session setelah file koneksi termuat
+// Cek dan aktifkan session setelah file koneksi termuat
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 // --- PROSES AUTO-FILL DARI REGISTER ---
-// Ambil nilai dari session register jika ada, jika tidak ada kosongkan ('')
 $auto_email = isset($_SESSION['reg_email']) ? $_SESSION['reg_email'] : '';
 $auto_password = isset($_SESSION['reg_password']) ? $_SESSION['reg_password'] : '';
 
-// Langsung hapus session register setelah diambil agar data bersih saat di-refresh manual
+// Langsung hapus session register setelah diambil
 unset($_SESSION['reg_email']);
 unset($_SESSION['reg_password']);
-// --------------------------------------
 
-$alert = ""; // Inisialisasi alert supaya tidak error undefined variable
+$alert = "";
 
 if(isset($_POST['login'])){
 
     $email = $_POST['email'];
     $password = md5($_POST['password']); // Hashing password md5 sesuai database
 
-    // Menggunakan nama tabel yang benar sesuai database kamu: USERS_SAH
-    $query = "SELECT * FROM users_sah WHERE email = :email AND password = :password";
-    $cek = oci_parse($koneksi, $query);
+    // Query MySQL menggunakan prepared statement
+    $query = "SELECT * FROM users_sah WHERE email = ? AND password = ?";
+    $cek = $koneksi->prepare($query);
+    $cek->bind_param("ss", $email, $password);
+    $cek->execute();
+    $result = $cek->get_result();
 
-    // Bind data input ke parameter query untuk keamanan
-    oci_bind_by_name($cek, ":email", $email);
-    oci_bind_by_name($cek, ":password", $password);
-    
-    oci_execute($cek);
-
-    // Ambil data baris hasil query Oracle
-    $user = oci_fetch_array($cek, OCI_ASSOC);
+    $user = $result->fetch_assoc();
 
     if($user){
-        // Di Oracle, hasil key array otomatis menjadi HURUF BESAR sesuai kolom tabelmu (ID, NAMA)
-        $_SESSION['user_id'] = $user['ID'];
-        $_SESSION['user_nama'] = $user['NAMA'];
+        // Di MySQL, hasil key array mengikuti nama kolom (lowercase)
+        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['user_nama'] = $user['nama'];
 
-        // Alert sukses dengan tema pink Bloom Bouquet
         $alert = '<div class="alert alert-success text-center" role="alert">
-            Login berhasil! Selamat datang, '.$user['NAMA'].'
+            Login berhasil! Selamat datang, '.$user['nama'].'
         </div>';
 
         // Redirect setelah 1.5 detik supaya alert terlihat dulu
         header("refresh:1.5;url=index.php");
 
     }else{
-        // Alert gagal jika salah email/password
         $alert = '<div class="alert alert-danger text-center" role="alert">
             Email atau password salah ❌
         </div>';
     }
     
-    oci_free_statement($cek);
+    $cek->close();
 }
 ?>
 
@@ -196,11 +188,9 @@ if(isset($_POST['login'])){
     const eyeIcon = document.getElementById('eyeIcon');
 
     togglePassword.addEventListener('click', function () {
-        // Cek tipe input saat ini
         const type = passwordField.getAttribute('type') === 'password' ? 'text' : 'password';
         passwordField.setAttribute('type', type);
         
-        // Ubah bentuk ikon mata (buka / coret)
         if (type === 'text') {
             eyeIcon.classList.remove('bi-eye-slash');
             eyeIcon.classList.add('bi-eye');

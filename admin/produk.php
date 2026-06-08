@@ -13,26 +13,27 @@ if(isset($_GET['hapus'])){
     $id = intval($_GET['hapus']);
     
     // 1. Ambil nama file gambar terlebih dahulu untuk dihapus dari folder assets
-    $query_gambar = "SELECT gambar FROM produk_sah WHERE id = :id";
-    $stmt_g = oci_parse($koneksi, $query_gambar);
-    oci_bind_by_name($stmt_g, ":id", $id);
-    oci_execute($stmt_g);
-    $p = oci_fetch_array($stmt_g, OCI_ASSOC);
-    oci_free_statement($stmt_g);
+    $query_gambar = "SELECT gambar FROM produk_sah WHERE id = ?";
+    $stmt_g = $koneksi->prepare($query_gambar);
+    $stmt_g->bind_param("i", $id);
+    $stmt_g->execute();
+    $result_g = $stmt_g->get_result();
+    $p = $result_g->fetch_assoc();
+    $stmt_g->close();
     
     if($p){
         // Menghapus file fisik gambar jika ada di folder
-        $path_gambar = "../assets/img/" . trim($p['GAMBAR']);
-        if(!empty($p['GAMBAR']) && file_exists($path_gambar)){
+        $path_gambar = "../assets/img/" . trim($p['gambar']);
+        if(!empty($p['gambar']) && file_exists($path_gambar)){
             unlink($path_gambar);
         }
         
-        // 2. Hapus data produk dari database Oracle
-        $query_delete = "DELETE FROM produk_sah WHERE id = :id";
-        $stmt_d = oci_parse($koneksi, $query_delete);
-        oci_bind_by_name($stmt_d, ":id", $id);
-        oci_execute($stmt_d);
-        oci_free_statement($stmt_d);
+        // 2. Hapus data produk dari database MySQL
+        $query_delete = "DELETE FROM produk_sah WHERE id = ?";
+        $stmt_d = $koneksi->prepare($query_delete);
+        $stmt_d->bind_param("i", $id);
+        $stmt_d->execute();
+        $stmt_d->close();
     }
     
     header("Location: produk.php");
@@ -41,8 +42,7 @@ if(isset($_GET['hapus'])){
 
 // --- AMBIL DATA PRODUK UNTUK TABEL ---
 $query_tampil = "SELECT * FROM produk_sah ORDER BY id DESC";
-$produk = oci_parse($koneksi, $query_tampil);
-oci_execute($produk);
+$produk = $koneksi->query($query_tampil);
 ?>
 
 <!DOCTYPE html>
@@ -264,23 +264,22 @@ oci_execute($produk);
                     <tbody>
                     <?php 
                     $ada_data = false;
-                    // Fetch data menggunakan aturan CAPITAL Oracle
-                    while($p = oci_fetch_array($produk, OCI_ASSOC + OCI_RETURN_NULLS)): 
+                    while($p = $produk->fetch_assoc()): 
                         $ada_data = true;
                         
                         // Fallback jika field gambar kosong di database
-                        $nama_gambar = !empty($p['GAMBAR']) ? trim($p['GAMBAR']) : 'default.jpg';
+                        $nama_gambar = !empty($p['gambar']) ? trim($p['gambar']) : 'default.jpg';
                     ?>
                         <tr>
-                            <td class="text-muted fw-bold">#<?= $p['ID'] ?></td>
+                            <td class="text-muted fw-bold">#<?= $p['id'] ?></td>
                             <td><img src="../assets/img/<?= htmlspecialchars($nama_gambar) ?>" alt="Produk"></td>
-                            <td class="fw-semibold"><?= htmlspecialchars($p['NAMA']) ?></td>
-                            <td class="text-success fw-medium">Rp <?= number_format($p['HARGA'], 0, ',', '.') ?></td>
+                            <td class="fw-semibold"><?= htmlspecialchars($p['nama']) ?></td>
+                            <td class="text-success fw-medium">Rp <?= number_format($p['harga'], 0, ',', '.') ?></td>
                             <td class="text-center">
-                                <a href="edit_produk.php?id=<?= $p['ID'] ?>" class="btn btn-edit btn-sm me-1">
+                                <a href="edit_produk.php?id=<?= $p['id'] ?>" class="btn btn-edit btn-sm me-1">
                                     <i class="fa-solid fa-pen-to-square me-1"></i>Edit
                                 </a>
-                                <a href="produk.php?hapus=<?= $p['ID'] ?>" onclick="return confirm('Hapus produk ini?')" class="btn btn-delete btn-sm">
+                                <a href="produk.php?hapus=<?= $p['id'] ?>" onclick="return confirm('Hapus produk ini?')" class="btn btn-delete btn-sm">
                                     <i class="fa-solid fa-trash me-1"></i>Hapus
                                 </a>
                             </td>
@@ -291,10 +290,9 @@ oci_execute($produk);
                     if (!$ada_data) {
                         echo "<tr><td colspan='5' class='text-center py-5 text-muted'>
                                 <i class='fa-solid fa-folder-open d-block fs-2 mb-3 text-secondary'></i>
-                                Belum ada data produk di database Oracle.
+                                Belum ada data produk di database MySQL.
                               </td></tr>";
                     }
-                    oci_free_statement($produk);
                     ?>
                     </tbody>
                 </table>

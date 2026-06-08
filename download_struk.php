@@ -16,44 +16,44 @@ if ($order_id <= 0) {
     exit;
 }
 
-// 1. QUERY DATA PESANAN UTAMA
+// 1. QUERY DATA PESANAN UTAMA (MySQL)
 $q_order = "SELECT o.*, u.nama AS nama_user 
             FROM orders_sah o 
             LEFT JOIN users_sah u ON o.user_id = u.id 
-            WHERE o.id = :id AND o.user_id = :u_id";
+            WHERE o.id = ? AND o.user_id = ?";
 
-$st_order = oci_parse($koneksi, $q_order);
-oci_bind_by_name($st_order, ":id", $order_id);
-oci_bind_by_name($st_order, ":u_id", $_SESSION['user_id']);
-oci_execute($st_order);
-$order = oci_fetch_array($st_order, OCI_ASSOC);
+$st_order = $koneksi->prepare($q_order);
+$st_order->bind_param("ii", $order_id, $_SESSION['user_id']);
+$st_order->execute();
+$order = $st_order->get_result()->fetch_assoc();
+$st_order->close();
 
 if (!$order) {
     echo "<script>alert('Struk tidak ditemukan atau status belum tervalidasi!'); window.location='index.php';</script>";
     exit;
 }
-oci_free_statement($st_order);
 
 // Keamanan Tambahan: Struk hanya bisa didownload jika admin sudah mengubah status ke 'Paid' atau 'Selesai'
-$status_sekarang = strtoupper($order['STATUS'] ?? 'PENDING');
+$status_sekarang = strtoupper($order['status'] ?? 'PENDING');
 if ($status_sekarang !== 'PAID' && $status_sekarang !== 'SELESAI') {
     echo "<script>alert('Struk belum tersedia. Tunggu konfirmasi pembayaran (Paid) dari Admin.'); window.history.back();</script>";
     exit;
 }
 
-// 2. QUERY DAFTAR PRODUK YANG DIBELI
-$pesanan_id_relasi = $order['PESANAN_ID'] ?? $order['ID'];
-$q_items = "SELECT * FROM order_items_sah WHERE order_id = :ord_id";
-$st_items = oci_parse($koneksi, $q_items);
-oci_bind_by_name($st_items, ":ord_id", $pesanan_id_relasi);
-oci_execute($st_items);
+// 2. QUERY DAFTAR PRODUK YANG DIBELI (MySQL)
+$pesanan_id_relasi = $order['pesanan_id'] ?? $order['id'];
+$q_items = "SELECT * FROM order_items_sah WHERE order_id = ?";
+$st_items = $koneksi->prepare($q_items);
+$st_items->bind_param("i", $pesanan_id_relasi);
+$st_items->execute();
+$result_items = $st_items->get_result();
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Struk Pembayaran #<?= $order['ID'] ?> - Bloom Bouquet</title>
+    <title>Struk Pembayaran #<?= $order['id'] ?> - Bloom Bouquet</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
@@ -121,15 +121,15 @@ oci_execute($st_items);
     <div class="row small mb-4 nota-font">
         <div class="col-6">
             <div class="text-muted">ID ORDER :</div>
-            <div class="fw-bold text-dark">#<?= $order['ID'] ?></div>
+            <div class="fw-bold text-dark">#<?= $order['id'] ?></div>
             <div class="text-muted mt-2">PELANGGAN :</div>
-            <div class="fw-bold"><?= htmlspecialchars($order['NAMA_USER']) ?></div>
+            <div class="fw-bold"><?= htmlspecialchars($order['nama_user']) ?></div>
         </div>
         <div class="col-6 text-end">
             <div class="text-muted">METODE BAYAR :</div>
-            <div class="fw-bold text-danger"><?= htmlspecialchars($order['METODE_BAYAR']) ?></div>
+            <div class="fw-bold text-danger"><?= htmlspecialchars($order['metode_bayar']) ?></div>
             <div class="text-muted mt-2">TGL AMBIL :</div>
-            <div class="fw-bold"><?= htmlspecialchars($order['TGL_ANTAR']) ?> (<?= htmlspecialchars($order['JAM_ANTAR']) ?>)</div>
+            <div class="fw-bold"><?= htmlspecialchars($order['tgl_antar']) ?> (<?= htmlspecialchars($order['jam_antar']) ?>)</div>
         </div>
     </div>
 
@@ -137,18 +137,17 @@ oci_execute($st_items);
 
     <div class="mb-4 small">
         <div class="text-muted fw-semibold mb-1">Detail Penerima paket:</div>
-        <div class="fw-bold text-dark"><?= htmlspecialchars($order['NAMA_PENERIMA']) ?> (<?= htmlspecialchars($order['TELEPON']) ?>)</div>
+        <div class="fw-bold text-dark"><?= htmlspecialchars($order['nama_penerima']) ?> (<?= htmlspecialchars($order['telepon']) ?>)</div>
         <div class="text-secondary bg-light p-2 mt-1 rounded" style="font-size: 0.85rem;">
         <?php 
-        // Mengonversi data CLOB Oracle menjadi string biasa agar tidak memicu error
-        $alamat_toko = is_object($order['ALAMAT']) ? $order['ALAMAT']->load() : $order['ALAMAT'];
-        echo nl2br(htmlspecialchars($alamat_toko)); 
+        // Di MySQL, kolom alamat langsung berupa string biasa (bukan CLOB Oracle)
+        echo nl2br(htmlspecialchars($order['alamat'] ?? '-')); 
         ?>
     </div>
-        <?php if(!empty($order['KETERANGAN'])): ?>
+        <?php if(!empty($order['keterangan'])): ?>
             <div class="text-muted fw-semibold mt-2 mb-1">Catatan Tambahan:</div>
             <div class="text-dark bg-light p-2 rounded small" style="border-left: 3px solid #ff6fa5;">
-                "<?= htmlspecialchars($order['KETERANGAN']) ?>"
+                "<?= htmlspecialchars($order['keterangan']) ?>"
             </div>
         <?php endif; ?>
     </div>
@@ -170,26 +169,26 @@ oci_execute($st_items);
             <?php 
             $total_hitung = 0;
             $ada_item = false;
-            while ($item = oci_fetch_array($st_items, OCI_ASSOC)) {
+            while ($item = $result_items->fetch_assoc()) {
                 $ada_item = true;
-                $harga = $item['HARGA'] ?? 0;
-                $qty = $item['QTY'] ?? 0;
+                $harga = $item['harga'] ?? 0;
+                $qty = $item['qty'] ?? 0;
                 $subtotal = $harga * $qty;
                 $total_hitung += $subtotal;
             ?>
                 <tr>
-                    <td class="fw-semibold"><?= htmlspecialchars($item['NAMA_PRODUK']) ?></td>
+                    <td class="fw-semibold"><?= htmlspecialchars($item['nama_produk']) ?></td>
                     <td class="text-center"><?= $qty ?></td>
                     <td class="text-end">Rp<?= number_format($harga, 0, ',', '.') ?></td>
                     <td class="text-end fw-bold">Rp<?= number_format($subtotal, 0, ',', '.') ?></td>
                 </tr>
             <?php 
             } 
-            oci_free_statement($st_items);
+            $st_items->close();
             ?>
                 <tr class="border-top fs-6">
                     <td colspan="3" class="text-end fw-bold pt-3 text-secondary">Total Bayar:</td>
-                    <td class="text-end fw-bold pt-3 text-danger fs-5">Rp<?= number_format($order['TOTAL'], 0, ',', '.') ?></td>
+                    <td class="text-end fw-bold pt-3 text-danger fs-5">Rp<?= number_format($order['total'], 0, ',', '.') ?></td>
                 </tr>
             </tbody>
         </table>
